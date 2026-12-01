@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#c9a961">
 <title>Quản trị | Forever 21</title>
-<link rel="stylesheet" href="admin.css?v=19">
+<link rel="stylesheet" href="admin.css?v=24">
 </head>
 <body>
 <div class="shell">
@@ -41,6 +41,11 @@
       <button class="nav__item" data-tab="withdraw">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
         <span>Rút tiền</span><span class="nav__badge" id="navWithdrawCount">0</span>
+      </button>
+
+      <button class="nav__item" data-tab="inbox">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 10h8"/><path d="M8 14h5"/></svg>
+        <span>Hộp thư CSKH</span><span class="nav__badge" id="navInboxCount">0</span>
       </button>
       <button class="nav__item" data-tab="sales" data-owner-only>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg>
@@ -302,6 +307,29 @@
         </div>
       </section>
 
+      <!-- ---------- HỘP THƯ CSKH ---------- -->
+      <section class="section" id="tab-inbox">
+        <div class="h-group">
+          <div><h2>Hộp thư CSKH</h2><p id="inboxSummary">Đang tải hội thoại…</p></div>
+          <div class="h-group__spacer"></div>
+          <div class="toolbar">
+            <button class="btn btn--ghost" id="inboxRefresh">Làm mới</button>
+          </div>
+        </div>
+
+        <div class="inbox">
+          <div class="inbox__list" id="inboxList" role="list" aria-label="Danh sách hội thoại"></div>
+          <div class="inbox__thread">
+            <div class="inbox__thread-head" id="inboxHead"><b>Chọn một hội thoại bên trái</b></div>
+            <div class="inbox__messages" id="inboxMessages"></div>
+            <form class="inbox__reply" id="inboxForm" hidden autocomplete="off">
+              <input type="text" id="inboxInput" placeholder="Trả lời khách với tư cách CSKH…" maxlength="600" aria-label="Nội dung trả lời">
+              <button class="btn" type="submit">Gửi</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
       <!-- ---------- SẢN PHẨM ---------- -->
       <section class="section" id="tab-products">
         <div class="h-group">
@@ -455,7 +483,14 @@
             </div>
             <div class="form-grid" data-owner-only>
               <div class="field"><label>Chọn tài khoản làm admin phụ</label><select id="admin2Select"></select></div>
+              <div class="field"><label>Quyền hạn cấp cho admin phụ</label><select id="admin2Role">
+                <option value="full">Toàn quyền vận hành</option>
+                <option value="ops">Vận hành &amp; duyệt tiền</option>
+                <option value="support">Chăm sóc khách hàng</option>
+                <option value="view">Chỉ xem (không thao tác)</option>
+              </select></div>
             </div>
+            <p class="perm-hint" id="admin2RoleHint" data-owner-only></p>
             <div class="panel__actions" data-owner-only>
               <button class="btn" id="saveAdmin2">Gán quyền admin phụ</button>
               <button class="btn btn--ghost" id="clearAdmin2">Gỡ quyền</button>
@@ -522,7 +557,7 @@
   </div>
 </div>
 
-<script src="store.js?v=18"></script>
-<script src="admin.js?v=29"></script>
+<script src="store.js?v=20"></script>
+<script src="admin.js?v=37"></script>
 </body>
 </html>

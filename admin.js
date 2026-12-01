@@ -28,6 +28,43 @@
 
   var ROLE = isOwner ? "owner" : "admin2";
 
+  /* ---------- quyền hạn của admin phụ ----------
+     Admin tổng luôn toàn quyền. Admin phụ chỉ thấy những tab admin tổng đã cấp;
+     mức "view" chỉ đọc: ẩn nút duyệt/từ chối/đóng băng và ô trả lời CSKH. */
+  var ROLE_LABELS = {
+    full: "Toàn quyền vận hành",
+    ops: "Vận hành & duyệt tiền",
+    support: "Chăm sóc khách hàng",
+    view: "Chỉ xem"
+  };
+  var PERMISSIONS = {
+    full: ["dashboard", "members", "orders", "topup", "withdraw", "inbox", "products", "banners", "tiers", "settings"],
+    ops: ["dashboard", "members", "orders", "topup", "withdraw", "inbox"],
+    support: ["dashboard", "members", "inbox"],
+    view: ["dashboard", "members", "orders", "topup", "withdraw", "inbox"]
+  };
+  var MY_ROLE = ROLE === "owner" ? "full" : (F.secondAdminRole ? F.secondAdminRole() : "full");
+  var ALLOWED_TABS = PERMISSIONS[MY_ROLE] || PERMISSIONS.full;
+  var READ_ONLY = ROLE !== "owner" && MY_ROLE === "view";
+
+  function canUse(tab) {
+    return ROLE === "owner" || ALLOWED_TABS.indexOf(tab) !== -1;
+  }
+
+  function applyPermissions() {
+    document.body.classList.toggle("is-readonly", READ_ONLY);
+    if (ROLE === "owner") return;
+    Array.prototype.forEach.call(document.querySelectorAll(".nav__item[data-tab]"), function (b) {
+      if (!canUse(b.getAttribute("data-tab"))) b.hidden = true;
+    });
+    if (!READ_ONLY) return;
+    ["approveAllTopups", "addMember", "topup-all", "order-all", "topup-bulk", "exportWithdraw", "inboxForm"]
+      .forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.hidden = true;
+      });
+  }
+
   /* chặn khi máy này chưa có admin tổng và tài khoản đang đăng nhập không phải người định trước */
   function showOwnerGate() {
     var seed = F.ownerSeed ? F.ownerSeed() : { phone: "" };
@@ -60,6 +97,7 @@
     orders: "Đơn hàng",
     topup: "Nạp tiền",
     withdraw: "Rút tiền",
+    inbox: "Hộp thư CSKH",
     sales: "Nhân viên sale",
     tiers: "Cấp VIP",
     banners: "Banner",
@@ -85,6 +123,7 @@
   var content = document.querySelector(".content");
 
   function setTab(tab) {
+    if (!canUse(tab)) tab = "dashboard";
     var section = document.getElementById("tab-" + tab);
     if (!section) return;
 
@@ -215,14 +254,17 @@
     return rows;
   }
 
-  function whenLabel(iso) {
-    var d = new Date(iso);
-    if (!iso || isNaN(d.getTime())) return "—";
+  /* giờ ngắn "HH:MM · DD/MM" cho mọi danh sách — nhận chuỗi ISO hoặc số ms */
+  function shortTime(value) {
+    if (!value) return "—";
+    var d = new Date(Number(value) || value);
+    if (isNaN(d.getTime())) return "—";
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") +
       " · " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
   }
 
   function rowMenu(row, frozen) {
+    if (READ_ONLY) return "";
     var status = row.status || "pending";
     var head = status === "pending"
       ? '<button role="menuitem" data-act="approve">' +
@@ -286,7 +328,7 @@
         "<td>" + escAttr(row.bank || row.method || "—") + "</td>" +
         "<td>" + statusChip(status) +
           (status === "rejected" && row.reason ? '<div class="row-note">' + escAttr(row.reason) + "</div>" : "") + "</td>" +
-        "<td>" + whenLabel(row.createdAt) + "</td>" +
+        "<td>" + shortTime(row.createdAt) + "</td>" +
         '<td class="col-menu"><div class="row-menu">' + rowMenu(row, frozen) + "</div></td>" +
       "</tr>";
     }).join("") : '<tr><td colspan="8" class="table-empty">Chưa có yêu cầu nạp tiền nào từ khách.</td></tr>';
@@ -327,7 +369,7 @@
         "<td>" + escAttr(row.method || row.bank || "—") + "</td>" +
         "<td>" + statusChip(status) +
           (status === "rejected" && row.reason ? '<div class="row-note">' + escAttr(row.reason) + "</div>" : "") + "</td>" +
-        "<td>" + whenLabel(row.createdAt) + "</td>" +
+        "<td>" + shortTime(row.createdAt) + "</td>" +
         '<td class="col-menu"><div class="row-menu">' + rowMenu(row, frozen) + "</div></td>" +
       "</tr>";
     }).join("") : '<tr><td colspan="7" class="table-empty">Chưa có yêu cầu rút tiền nào từ khách.</td></tr>';
@@ -358,6 +400,29 @@
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-menu]"), function (btn) {
       btn.setAttribute("aria-expanded", "false");
+    });
+  }
+
+  /* bảng yêu cầu (nạp/rút): mở menu ⋮ của dòng và giao tác vụ cho handler riêng */
+  function bindRequestTable(bodyId, onAct) {
+    var body = document.getElementById(bodyId);
+    if (!body) return;
+    body.addEventListener("click", function (e) {
+      var menuBtn = e.target.closest("[data-menu]");
+      if (menuBtn) {
+        e.stopPropagation();
+        var list = menuBtn.nextElementSibling;
+        var wasOpen = !list.hidden;
+        closeMenus();
+        if (!wasOpen) { list.hidden = false; menuBtn.setAttribute("aria-expanded", "true"); }
+        return;
+      }
+      var actBtn = e.target.closest("[data-act]");
+      if (!actBtn) return;
+      e.stopPropagation();
+      var row = actBtn.closest("tr");
+      closeMenus();
+      onAct(actBtn.getAttribute("data-act"), row.getAttribute("data-id"), row.getAttribute("data-user"));
     });
   }
 
@@ -399,6 +464,79 @@
     });
   }
 
+  /* hộp xác nhận trước khi duyệt — nạp thì cộng vào ví, rút thì trừ khỏi ví.
+     Một chỗ dựng chung: số yêu cầu, tổng tiền, danh sách mã; rút thì thêm ví còn lại của khách. */
+  var APPROVE_UI = {
+    topup: { noun: "nạp", verb: "cộng", prep: "vào", link: "cho", prefix: "", title: "Xác nhận duyệt", ok: "Duyệt và cộng" },
+    withdraw: { noun: "rút", verb: "trừ", prep: "khỏi", link: "để chi cho", prefix: "-", title: "Xác nhận chi", ok: "Chi" }
+  };
+
+  function requestRowsHtml(rows, prefix) {
+    return rows.slice(0, 8).map(function (r) {
+      return '<div class="amodal__row"><span>' + r.id + " · " + escAttr(r.customerName) +
+        "</span><b>" + prefix + money2(amountOf(r.amount)) + "</b></div>";
+    }).join("") + (rows.length > 8
+      ? '<div class="amodal__row"><span>…</span><b>+' + (rows.length - 8) + " yêu cầu</b></div>"
+      : "");
+  }
+
+  /* ví từng khách sau khi chi: "$X → $Y", hoặc "$X khả dụng · cần $Y" khi không đủ */
+  function walletImpact(rows) {
+    var before = {}, spent = {}, after = {};
+    rows.forEach(function (r) {
+      if (before[r.userId] == null) {
+        before[r.userId] = (F.balanceOf(r.userId) || {}).available || 0;
+        after[r.userId] = before[r.userId];
+      }
+      spent[r.userId] = (spent[r.userId] || 0) + amountOf(r.amount);
+      after[r.userId] -= amountOf(r.amount);
+    });
+    var short = Object.keys(after).filter(function (uid) { return after[uid] < 0; });
+    return {
+      rows: Object.keys(after).map(function (uid) {
+        var account = accountById(uid);
+        var value = short.indexOf(uid) !== -1
+          ? money2(before[uid]) + " khả dụng · cần " + money2(spent[uid])
+          : money2(before[uid]) + " → " + money2(after[uid]);
+        return '<div class="amodal__row"><span>Ví ' + escAttr(account ? account.name : "khách") +
+          "</span><b>" + value + "</b></div>";
+      }).join(""),
+      warning: short.length
+        ? '<p class="amodal__note amodal__note--bad">Số dư khả dụng không đủ cho ' + short.length +
+          " khách — bấm xác nhận sẽ bị chặn, không trừ tiền.</p>"
+        : ""
+    };
+  }
+
+  function confirmApprove(ids, type) {
+    var ui = APPROVE_UI[type];
+    var rows = ids.map(function (id) { return requestIndex[id] || null; })
+      .filter(function (r) { return !!r; });
+    var pending = rows.filter(function (r) { return (r.status || "pending") === "pending"; });
+    if (!pending.length) {
+      adminToast("Không còn yêu cầu " + ui.noun + " nào chờ duyệt.");
+      return;
+    }
+    var total = pending.reduce(function (sum, r) { return sum + amountOf(r.amount); }, 0);
+    var skipped = rows.length - pending.length;
+    var impact = type === "withdraw" ? walletImpact(pending) : { rows: "", warning: "" };
+
+    openModal({
+      title: ui.title + " " + pending.length + " yêu cầu " + ui.noun,
+      bodyHtml:
+        '<p class="amodal__note">Sẽ ' + ui.verb + " <b>" + money2(total) + "</b> " + ui.prep +
+          " ví khách " + ui.link + " <b>" + pending.length + " yêu cầu</b>" +
+          (skipped ? " (" + skipped + " yêu cầu đã xử lý sẽ được bỏ qua)" : "") +
+          ". Mỗi yêu cầu ghi một dòng sổ cái ngay khi xác nhận, không tự hoàn tác được.</p>" +
+        '<div class="amodal__list">' + requestRowsHtml(pending, ui.prefix) + impact.rows + "</div>" +
+        impact.warning,
+      okLabel: ui.ok + " " + money2(total),
+      onSubmit: function () {
+        reviewIds(pending.map(function (r) { return r.id; }), "approved");
+      }
+    });
+  }
+
   function toggleFreeze(keys) {
     var state = adminState();
     var frozenNow = 0, thawedNow = 0;
@@ -421,34 +559,14 @@
     return Object.keys(selected).filter(function (k) { return selected[k]; });
   }
 
+  bindRequestTable("topup-body", function (act, id, userId) {
+    if (act === "approve") confirmApprove([id], "topup");
+    if (act === "reject") askReason([id], (requestIndex[id] || {}).type);
+    if (act === "freeze" && userId) toggleFreeze([userId]);
+  });
+
   var topupBody = document.getElementById("topup-body");
   if (topupBody) {
-    topupBody.addEventListener("click", function (e) {
-      var menuBtn = e.target.closest("[data-menu]");
-      if (menuBtn) {
-        e.stopPropagation();
-        var list = menuBtn.nextElementSibling;
-        var wasOpen = !list.hidden;
-        closeMenus();
-        if (!wasOpen) { list.hidden = false; menuBtn.setAttribute("aria-expanded", "true"); }
-        return;
-      }
-
-      var actBtn = e.target.closest("[data-act]");
-      if (actBtn) {
-        e.stopPropagation();
-        var row = actBtn.closest("tr");
-        var id = row.getAttribute("data-id");
-        var member = row.getAttribute("data-member");
-        var act = actBtn.getAttribute("data-act");
-        var userId = row.getAttribute("data-user");
-        closeMenus();
-        if (act === "approve") reviewIds([id], "approved");
-        if (act === "reject") askReason([id], (requestIndex[id] || {}).type);
-        if (act === "freeze" && userId) toggleFreeze([userId]);
-      }
-    });
-
     topupBody.addEventListener("change", function (e) {
       var check = e.target.closest(".row-check");
       if (!check) return;
@@ -475,7 +593,7 @@
       var ids = selectedIds();
       if (!ids.length) return;
       var act = btn.getAttribute("data-bulk");
-      if (act === "approve") { reviewIds(ids, "approved"); return; }
+      if (act === "approve") { confirmApprove(ids, "topup"); return; }
       if (act === "reject") { askReason(ids); return; }
       if (act === "freeze") {
         var users = ids.map(function (id) { return (requestIndex[id] || {}).userId; })
@@ -488,31 +606,126 @@
   }
 
   /* ---------- rút tiền: cùng bộ tác vụ trên yêu cầu thật ---------- */
-  var withdrawBody = document.getElementById("withdraw-body");
-  if (withdrawBody) {
-    withdrawBody.addEventListener("click", function (e) {
-      var menuBtn = e.target.closest("[data-menu]");
-      if (menuBtn) {
-        e.stopPropagation();
-        var list = menuBtn.nextElementSibling;
-        var wasOpen = !list.hidden;
-        closeMenus();
-        if (!wasOpen) { list.hidden = false; menuBtn.setAttribute("aria-expanded", "true"); }
-        return;
-      }
-      var actBtn = e.target.closest("[data-act]");
-      if (!actBtn) return;
-      e.stopPropagation();
-      var row = actBtn.closest("tr");
-      var id = row.getAttribute("data-id");
-      var userId = row.getAttribute("data-user");
-      var act = actBtn.getAttribute("data-act");
-      closeMenus();
-      if (act === "approve") reviewIds([id], "approved");
-      if (act === "reject") askReason([id], "withdraw");
-      if (act === "freeze" && userId) toggleFreeze([userId]);
+  bindRequestTable("withdraw-body", function (act, id, userId) {
+    if (act === "approve") confirmApprove([id], "withdraw");
+    if (act === "reject") askReason([id], "withdraw");
+    if (act === "freeze" && userId) toggleFreeze([userId]);
+  });
+
+  /* ---------- hộp thư CSKH: đọc và trả lời hội thoại thật của khách ---------- */
+  var inboxUser = null;
+
+  function renderInbox() {
+    if (!F || !F.allChats) return;
+    var chats = F.allChats();
+    var listEl = document.getElementById("inboxList");
+    var summary = document.getElementById("inboxSummary");
+    var navBadge = document.getElementById("navInboxCount");
+    var unreadChats = chats.filter(function (c) { return c.unread > 0; }).length;
+
+    if (summary) {
+      summary.textContent = chats.length + " hội thoại · " + unreadChats + " chưa đọc" +
+        (chats.length ? " · mới nhất " + shortTime(chats[0].lastAt) : "");
+    }
+    if (navBadge) navBadge.textContent = String(unreadChats);
+
+    if (inboxUser && !chats.some(function (c) { return c.userId === inboxUser; })) inboxUser = null;
+
+    if (listEl) {
+      listEl.innerHTML = chats.length ? chats.map(function (c) {
+        return '<button type="button" class="inbox__item' + (c.userId === inboxUser ? " is-active" : "") +
+          '" data-user="' + c.userId + '" role="listitem">' +
+          '<span class="inbox__who"><b>' + escAttr(c.name) + "</b>" +
+            "<span>" + escAttr(c.phone || "không có SĐT") + "</span></span>" +
+          '<span class="inbox__last">' +
+            (c.lastFrom === "admin" ? "CSKH: " : c.lastFrom === "bot" ? "Bot: " : "") +
+            escAttr(String(c.lastText || "").slice(0, 60)) + "</span>" +
+          '<span class="inbox__meta"><span>' + shortTime(c.lastAt) + "</span>" +
+            (c.unread ? '<span class="inbox__badge">' + c.unread + "</span>" : "") +
+          "</span></button>";
+      }).join("") : '<div class="table-empty">Chưa có hội thoại nào từ khách.</div>';
+    }
+
+    renderInboxThread(chats.filter(function (c) { return c.userId === inboxUser; })[0] || null);
+  }
+
+  function renderInboxThread(chat) {
+    var head = document.getElementById("inboxHead");
+    var box = document.getElementById("inboxMessages");
+    var form = document.getElementById("inboxForm");
+    if (!head || !box || !form) return;
+
+    if (!chat) {
+      head.innerHTML = "<b>Chọn một hội thoại bên trái</b>";
+      box.innerHTML = '<div class="table-empty">Hội thoại của khách sẽ hiện ở đây.</div>';
+      form.hidden = true;
+      return;
+    }
+
+    head.innerHTML = "<b>" + escAttr(chat.name) + "</b> · " + escAttr(chat.phone || "—") +
+      " · " + chat.count + " tin nhắn · khách nhắn cuối " + shortTime(chat.lastAt);
+
+    var agentName = escAttr((F.currentUser() || {}).name || "");
+    box.innerHTML = chat.messages.map(function (m) {
+      var fromAdmin = m.from === "admin";
+      var who = fromAdmin
+        ? "CSKH · " + agentName
+        : (m.from === "bot" ? "Bot tự động" : "Khách");
+      return '<div class="inbox__msg' + (fromAdmin ? " inbox__msg--mine" : "") + '">' +
+        '<div class="inbox__bubble">' +
+          (m.image
+            ? '<img class="inbox__img" src="' + m.image + '" alt="Ảnh khách gửi">' +
+              (m.text ? '<span>' + escAttr(m.text) + "</span>" : "")
+            : escAttr(m.text || "")) + "</div>" +
+        '<span class="inbox__stamp">' + who + " · " + shortTime(m.at) + "</span></div>";
+    }).join("");
+    box.scrollTop = box.scrollHeight;
+    form.hidden = READ_ONLY;
+  }
+
+  var inboxListEl = document.getElementById("inboxList");
+  if (inboxListEl) {
+    inboxListEl.addEventListener("click", function (e) {
+      var btn = e.target.closest("[data-user]");
+      if (!btn) return;
+      inboxUser = btn.getAttribute("data-user");
+      if (F.markChatSeen) F.markChatSeen(inboxUser);
+      renderInbox();
     });
   }
+
+  var inboxForm = document.getElementById("inboxForm");
+  if (inboxForm) {
+    inboxForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (READ_ONLY) { adminToast("Bạn đang ở chế độ chỉ xem — không thể trả lời."); return; }
+      var input = document.getElementById("inboxInput");
+      if (!input || !inboxUser) return;
+      var result = F.sendAgentMessage(inboxUser, input.value);
+      if (result && result.error) { adminToast(result.error); return; }
+      input.value = "";
+      renderInbox();
+      adminToast("Đã gửi trả lời tới khách.");
+    });
+  }
+
+  var inboxRefreshBtn = document.getElementById("inboxRefresh");
+  if (inboxRefreshBtn) {
+    inboxRefreshBtn.addEventListener("click", function () {
+      renderInbox();
+      adminToast("Đã làm mới hộp thư.");
+    });
+  }
+
+  /* tự làm mới khi đang mở tab hộp thư (khách nhắn / bot trả lời) */
+  setInterval(function () {
+    var sec = document.getElementById("tab-inbox");
+    if (!sec || !sec.classList.contains("is-active")) return;
+    var input = document.getElementById("inboxInput");
+    var typing = document.activeElement === input && input && input.value;
+    if (typing) return;
+    renderInbox();
+  }, 6000);
 
   document.addEventListener("click", function (e) {
     if (!e.target.closest(".row-menu")) closeMenus();
@@ -879,11 +1092,10 @@
   var approveAllBtn = document.getElementById("approveAllTopups");
   if (approveAllBtn) {
     approveAllBtn.addEventListener("click", function () {
-    var ids = requestRows("topup")
-      .filter(function (r) { return (r.status || "pending") === "pending"; })
-      .map(function (r) { return r.id; });
-    if (!ids.length) { adminToast("Không còn yêu cầu nạp nào chờ duyệt."); return; }
-    reviewIds(ids, "approved");
+      var ids = requestRows("topup")
+        .filter(function (r) { return (r.status || "pending") === "pending"; })
+        .map(function (r) { return r.id; });
+      confirmApprove(ids, "topup");
     });
   }
 
@@ -1516,7 +1728,7 @@
       '<span class="chip chip--ok">Đang hoạt động</span>';
 
     secondSlot.innerHTML = '<span class="access-slot">2/2</span>' +
-      '<div class="access-slot__who"><b>Admin phụ</b>' +
+      '<div class="access-slot__who"><b>Admin phụ' + (second ? " · " + ROLE_LABELS[F.secondAdminRole ? F.secondAdminRole() : "full"] : "") + '</b>' +
       "<span>" + (second ? second.name + " · " + second.phone : "Chưa chỉ định người thứ hai") + "</span></div>" +
       (second ? '<span class="chip chip--ok">Đang hoạt động</span>' : '<span class="chip chip--muted">Trống</span>');
 
@@ -1529,6 +1741,31 @@
           }).join("")
         : '<option value="">Chưa có tài khoản nào khác</option>';
     }
+
+    var roleSelect = document.getElementById("admin2Role");
+    var roleHint = document.getElementById("admin2RoleHint");
+    var currentRole = F.secondAdminRole ? F.secondAdminRole() : "full";
+    if (roleSelect) {
+      roleSelect.value = currentRole;
+      roleSelect.disabled = !second;
+    }
+    if (roleHint) {
+      roleHint.textContent = second
+        ? "Admin phụ đang có quyền: " + ROLE_LABELS[currentRole] +
+          " — thay đổi áp dụng từ lần tải trang sau của admin phụ."
+        : "Chưa có admin phụ nên chưa cấp được quyền hạn.";
+    }
+  }
+
+  var admin2RoleSelect = document.getElementById("admin2Role");
+  if (admin2RoleSelect) {
+    admin2RoleSelect.addEventListener("change", function () {
+      var role = admin2RoleSelect.value;
+      var result = F.setSecondAdminRole(role);
+      if (result && result.error) { adminToast(result.error); return; }
+      renderAdminAccess();
+      adminToast("Đã cấp quyền \"" + ROLE_LABELS[role] + "\" cho admin phụ — admin phụ tải lại trang để áp dụng.");
+    });
   }
 
   var saveAdmin2Btn = document.getElementById("saveAdmin2");
@@ -1696,7 +1933,11 @@
     var whoName = document.getElementById("whoName");
     var whoRole = document.getElementById("whoRole");
     if (whoName) whoName.textContent = me ? me.name : "Quản trị viên";
-    if (whoRole) whoRole.textContent = ROLE === "owner" ? "Admin tổng · duy nhất" : "Admin phụ · 2/2";
+    if (whoRole) {
+      whoRole.textContent = ROLE === "owner"
+        ? "Admin tổng · duy nhất"
+        : "Admin phụ · " + (ROLE_LABELS[MY_ROLE] || "Toàn quyền vận hành");
+    }
     if (ROLE !== "owner") {
       Array.prototype.forEach.call(document.querySelectorAll("[data-owner-only]"), function (el) { el.hidden = true; });
     }
@@ -1717,7 +1958,9 @@
   renderTiers();
   renderTopup();
   renderWithdraw();
+  renderInbox();
   renderProducts();
+  applyPermissions();
 
   var initial = (location.hash || "").replace("#", "");
   setTab(TITLES[initial] ? initial : "dashboard");

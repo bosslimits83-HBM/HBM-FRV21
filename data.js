@@ -940,6 +940,16 @@
     render();
     input.focus();
 
+    /* CSKH trả lời từ trang quản trị → hiện ra trong vài giây mà không cần F5 */
+    setInterval(function () {
+      var fresh = F.chat();
+      if (!fresh.length || fresh.length <= messages.length) return;
+      var added = fresh.slice(messages.length);
+      messages = fresh;
+      render();
+      if (added.some(function (m) { return m.from === "admin"; })) playSound();
+    }, 3000);
+
     /* vừa bấm nạp tiền ở trang Top Up → chat CSKH đã mở sẵn nội dung xác nhận */
     var qs = new URLSearchParams(location.search);
     var topupId = qs.get("topup");

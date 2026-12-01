@@ -417,6 +417,25 @@
     return ownerId() === id || secondAdminId() === id;
   }
 
+  /* quyền hạn của admin phụ, do admin tổng cấp trong Cài đặt:
+     full  = toàn quyền vận hành
+     ops   = vận hành & duyệt tiền (đơn, nạp, rút, CSKH, thành viên)
+     support = chăm sóc khách hàng (CSKH, thành viên)
+     view  = chỉ xem, không thao tác */
+  var ADMIN2_ROLE_KEY = "admin2Role";
+  var ADMIN2_ROLES = ["full", "ops", "support", "view"];
+
+  function secondAdminRole() {
+    var role = read(ADMIN2_ROLE_KEY, "full");
+    return ADMIN2_ROLES.indexOf(role) === -1 ? "full" : role;
+  }
+
+  function setSecondAdminRole(role) {
+    if (ADMIN2_ROLES.indexOf(role) === -1) return { error: "Quyền hạn không hợp lệ." };
+    write(ADMIN2_ROLE_KEY, role);
+    return { role: role };
+  }
+
   /* đóng băng tài khoản khách: ghi thẳng vào tài khoản nên trang khách đọc được ngay */
   function setFrozen(id, on) {
     var found = null;
@@ -799,6 +818,68 @@
     write("chats", all);
   }
 
+  /* ---------------- hộp thư CSKH (trang quản trị đọc & trả lời khách) ---------------- */
+  function allChats() {
+    var all = read("chats", {});
+    if (!all || typeof all !== "object") return [];
+    var byId = {};
+    accounts().forEach(function (a) { byId[a.id] = a; });
+    var seen = read("chatSeen", {});
+    if (!seen || typeof seen !== "object") seen = {};
+
+    return Object.keys(all).map(function (userId) {
+      var list = Array.isArray(all[userId]) ? all[userId] : [];
+      if (!list.length) return null;
+      var acc = byId[userId] || null;
+      var last = list[list.length - 1] || {};
+      var seenAt = Number(seen[userId]) || 0;
+      var unread = list.filter(function (m) {
+        return m && m.from === "user" && Number(m.at) > seenAt;
+      }).length;
+      return {
+        userId: userId,
+        name: acc ? acc.name : "Khách đã xoá tài khoản",
+        phone: acc ? acc.phone : "",
+        messages: list,
+        count: list.length,
+        lastAt: Number(last.at) || 0,
+        lastText: last.text || (last.image ? "[ảnh]" : ""),
+        lastFrom: last.from || "",
+        unread: unread
+      };
+    }).filter(function (c) { return !!c; }).sort(function (x, y) {
+      return (y.lastAt || 0) - (x.lastAt || 0);
+    });
+  }
+
+  function markChatSeen(userId) {
+    if (!userId) return;
+    var seen = read("chatSeen", {});
+    if (!seen || typeof seen !== "object") seen = {};
+    seen[userId] = Date.now();
+    write("chatSeen", seen);
+  }
+
+  function unreadChatCount() {
+    return allChats().filter(function (c) { return c.unread > 0; }).length;
+  }
+
+  /* admin trả lời khách: ghi vào đúng hội thoại của khách để trang Help hiện ra */
+  function sendAgentMessage(userId, text) {
+    var value = String(text == null ? "" : text).trim();
+    if (!userId) return { error: "Chưa chọn hội thoại." };
+    if (!value) return { error: "Nhập nội dung trả lời." };
+    var all = read("chats", {});
+    var list = Array.isArray(all[userId]) ? all[userId] : [];
+    var me = currentUser();
+    var msg = { from: "admin", text: value, at: Date.now(), by: me ? me.name : "CSKH" };
+    list.push(msg);
+    all[userId] = list.slice(-200);
+    write("chats", all);
+    markChatSeen(userId);
+    return { message: msg };
+  }
+
   function chatAudio() {
     return read("chatAudio", true) !== false;
   }
@@ -810,6 +891,10 @@
   window.F21 = {
     chat: chat,
     saveChat: saveChat,
+    allChats: allChats,
+    markChatSeen: markChatSeen,
+    unreadChatCount: unreadChatCount,
+    sendAgentMessage: sendAgentMessage,
     chatAudio: chatAudio,
     setChatAudio: setChatAudio,
     uid: uid,
@@ -827,6 +912,8 @@
     dismissDeviceNotice: dismissDeviceNotice,
     secondAdminId: secondAdminId,
     setSecondAdmin: setSecondAdmin,
+    secondAdminRole: secondAdminRole,
+    setSecondAdminRole: setSecondAdminRole,
     isAdminAccount: isAdminAccount,
     setFrozen: setFrozen,
     isFrozen: isFrozen,

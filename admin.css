@@ -882,3 +882,48 @@ button.lang:hover { text-decoration: underline; }
 
 /* ghi chú lý do từ chối trong ô trạng thái */
 .row-note { margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--bad); max-width: 210px; }
+
+/* hộp xác nhận duyệt nạp tiền */
+.amodal__note { margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--ink-soft); }
+.amodal__note b { color: var(--ink); }
+.amodal__list { display: grid; gap: 6px; }
+.amodal__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; padding: 8px 11px; border: 1px solid var(--hairline-soft); border-radius: 8px; background: var(--ivory); color: var(--ink-soft); }
+.amodal__row b { color: var(--ink); }
+
+/* ---------- hộp thư CSKH ---------- */
+.inbox { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+.inbox__list { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 250px); overflow-y: auto; padding-right: 2px; }
+.inbox__item { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; text-align: left; padding: 12px 14px; border: 1px solid var(--hairline-soft); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; width: 100%; }
+.inbox__item:hover { border-color: var(--hairline); background: var(--ivory); }
+.inbox__item.is-active { border-color: var(--gold); background: var(--gold-soft); }
+.inbox__who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inbox__who b { font-size: 13px; color: var(--ink); }
+.inbox__who span { font-size: 11.5px; color: var(--muted); }
+.inbox__last { grid-column: 1 / -1; font-size: 12px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox__meta { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 11px; color: var(--muted); }
+.inbox__badge { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--bad); color: #fff; font-size: 11px; text-align: center; }
+.inbox__thread { display: flex; flex-direction: column; min-height: 420px; max-height: calc(100vh - 250px); border: 1px solid var(--hairline-soft); border-radius: 10px; background: #fff; overflow: hidden; }
+.inbox__thread-head { padding: 12px 16px; border-bottom: 1px solid var(--hairline-soft); font-size: 12.5px; color: var(--ink-soft); }
+.inbox__messages { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--ivory); }
+.inbox__msg { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 78%; }
+.inbox__msg--mine { align-self: flex-end; align-items: flex-end; }
+.inbox__bubble { padding: 10px 14px; border-radius: 14px; border-bottom-left-radius: 4px; background: #fff; border: 1px solid var(--hairline-soft); font-size: 13px; line-height: 1.55; color: var(--ink); white-space: pre-line; word-break: break-word; }
+.inbox__msg--mine .inbox__bubble { background: var(--ink); border-color: var(--ink); color: #fff; border-radius: 14px; border-bottom-right-radius: 4px; }
+.inbox__stamp { font-size: 10.5px; color: var(--muted); }
+.inbox__reply { display: flex; gap: 10px; padding: 12px; border-top: 1px solid var(--hairline-soft); background: #fff; }
+.inbox__reply input { flex: 1; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 8px; font: inherit; font-size: 13px; }
+.inbox__reply input:focus { outline: 2px solid var(--gold-light); border-color: var(--gold); }
+@media (max-width: 900px) { .inbox { grid-template-columns: 1fr; } .inbox__list { max-height: 240px; } }
+.inbox__img { display: block; max-width: 220px; border-radius: 10px; margin-bottom: 6px; }
+.amodal__note--bad { margin: 10px 0 0; color: var(--bad); font-weight: 600; }
+
+/* ---------- admin phụ ở mức "chỉ xem" ---------- */
+body.is-readonly .m-actions,
+body.is-readonly .col-check,
+body.is-readonly .col-menu,
+body.is-readonly .bulk-bar,
+body.is-readonly #approveAllTopups,
+body.is-readonly #addMember { display: none; }
+body.is-readonly #tab-withdraw .h-group__spacer ~ .toolbar .btn:last-child { display: none; }
+.perm-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted, #6b6b76); }
+.perm-hint:empty { display: none; }
