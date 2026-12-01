@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#c9a961">
 <title>Quản trị | Forever 21</title>
-<link rel="stylesheet" href="admin.css?v=16">
+<link rel="stylesheet" href="admin.css?v=19">
 </head>
 <body>
 <div class="shell">
@@ -36,11 +36,11 @@
       </button>
       <button class="nav__item" data-tab="topup">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
-        <span>Nạp tiền</span><span class="nav__badge">12</span>
+        <span>Nạp tiền</span><span class="nav__badge" id="navTopupCount">0</span>
       </button>
       <button class="nav__item" data-tab="withdraw">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
-        <span>Rút tiền</span><span class="nav__badge">5</span>
+        <span>Rút tiền</span><span class="nav__badge" id="navWithdrawCount">0</span>
       </button>
       <button class="nav__item" data-tab="sales" data-owner-only>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg>
@@ -105,7 +105,7 @@
         <div class="h-group">
           <div>
             <h2>Chào buổi sáng, Quản trị viên</h2>
-            <p>Cập nhật lúc 08:42 · 01/12/2026</p>
+            <p id="dashUpdated">Đang tính toán…</p>
           </div>
           <div class="h-group__spacer"></div>
           <button class="btn btn--ghost" id="exportReport">
@@ -117,23 +117,23 @@
         <div class="kpis">
           <div class="kpi">
             <div class="kpi__label">Tổng doanh thu</div>
-            <div class="kpi__value">$486.320</div>
-            <div class="kpi__foot"><span class="delta">+12,4%</span> so với tháng trước</div>
+            <div class="kpi__value" id="kpiRevenue">$0</div>
+            <div class="kpi__foot" id="kpiRevenueFoot"></div>
           </div>
           <div class="kpi">
             <div class="kpi__label">Thành viên</div>
-            <div class="kpi__value">1.284</div>
-            <div class="kpi__foot"><span class="delta">+48</span> trong 7 ngày</div>
+            <div class="kpi__value" id="kpiMembers">0</div>
+            <div class="kpi__foot" id="kpiMembersFoot"></div>
           </div>
           <div class="kpi">
             <div class="kpi__label">Đơn chờ xử lý</div>
-            <div class="kpi__value">37</div>
-            <div class="kpi__foot"><span class="delta delta--down">-6</span> so với hôm qua</div>
+            <div class="kpi__value" id="kpiPending">0</div>
+            <div class="kpi__foot" id="kpiPendingFoot"></div>
           </div>
           <div class="kpi">
             <div class="kpi__label">Nạp tiền hôm nay</div>
-            <div class="kpi__value">$28.640</div>
-            <div class="kpi__foot"><span class="delta">12 yêu cầu</span> đang chờ duyệt</div>
+            <div class="kpi__value" id="kpiTopup">$0</div>
+            <div class="kpi__foot" id="kpiTopupFoot"></div>
           </div>
         </div>
 
@@ -143,18 +143,10 @@
               <h3>Doanh thu 7 ngày</h3>
               <p>Đơn vị: USD</p>
               <div class="h-group__spacer"></div>
-              <span class="chip chip--ok">Đang tăng</span>
+              <span class="chip" id="revTrend">—</span>
             </div>
             <div class="panel__body">
-              <div class="chart" role="img" aria-label="Doanh thu 7 ngày gần nhất">
-                <div class="chart__col"><div class="chart__bar" style="height:48%"><span>$9.420</span></div><div class="chart__x">T2</div></div>
-                <div class="chart__col"><div class="chart__bar" style="height:61%"><span>$12.100</span></div><div class="chart__x">T3</div></div>
-                <div class="chart__col"><div class="chart__bar" style="height:54%"><span>$10.680</span></div><div class="chart__x">T4</div></div>
-                <div class="chart__col"><div class="chart__bar" style="height:73%"><span>$14.460</span></div><div class="chart__x">T5</div></div>
-                <div class="chart__col"><div class="chart__bar" style="height:88%"><span>$17.380</span></div><div class="chart__x">T6</div></div>
-                <div class="chart__col"><div class="chart__bar" style="height:100%"><span>$19.760</span></div><div class="chart__x">T7</div></div>
-                <div class="chart__col"><div class="chart__bar" style="height:66%"><span>$13.020</span></div><div class="chart__x">CN</div></div>
-              </div>
+              <div class="chart" id="revChart" role="img" aria-label="Doanh thu 7 ngày gần nhất"></div>
             </div>
           </div>
 
@@ -181,13 +173,7 @@
               <thead>
                 <tr><th>Mã</th><th>Thành viên</th><th>Số tiền</th><th>Ngân hàng</th><th>Trạng thái</th><th>Thời gian</th></tr>
               </thead>
-              <tbody>
-                <tr><td class="mono">NP-24012</td><td><strong>Nguyễn Thu Hà</strong></td><td class="num">$2.000</td><td>Vietcombank</td><td><span class="chip chip--warn">Chờ duyệt</span></td><td>08:31 · 01/12</td></tr>
-                <tr><td class="mono">NP-24011</td><td><strong>Trần Minh Quân</strong></td><td class="num">$500</td><td>Techcombank</td><td><span class="chip chip--ok">Đã duyệt</span></td><td>08:04 · 01/12</td></tr>
-                <tr><td class="mono">NP-24010</td><td><strong>Lê Phương Anh</strong></td><td class="num">$1.200</td><td>MB Bank</td><td><span class="chip chip--ok">Đã duyệt</span></td><td>07:52 · 01/12</td></tr>
-                <tr><td class="mono">NP-24009</td><td><strong>Đỗ Hoàng Nam</strong></td><td class="num">$3.000</td><td>ACB</td><td><span class="chip chip--warn">Chờ duyệt</span></td><td>07:20 · 01/12</td></tr>
-                <tr><td class="mono">NP-24008</td><td><strong>Vũ Khánh Linh</strong></td><td class="num">$800</td><td>VIB</td><td><span class="chip chip--bad">Từ chối</span></td><td>23:11 · 30/11</td></tr>
-              </tbody>
+              <tbody id="dashTopups"></tbody>
             </table>
           </div>
         </div>
@@ -261,7 +247,7 @@
       <!-- ---------- NẠP TIỀN ---------- -->
       <section class="section" id="tab-topup">
         <div class="h-group">
-          <div><h2>Nạp tiền</h2><p>12 yêu cầu đang chờ · tổng $28.640</p></div>
+          <div><h2>Nạp tiền</h2><p id="topupSummary">Đang tải yêu cầu…</p></div>
           <div class="h-group__spacer"></div>
           <div class="toolbar">
             <span class="select"><select aria-label="Lọc trạng thái nạp">
@@ -294,7 +280,7 @@
       <!-- ---------- RÚT TIỀN ---------- -->
       <section class="section" id="tab-withdraw">
         <div class="h-group">
-          <div><h2>Rút tiền</h2><p>5 yêu cầu đang chờ xử lý</p></div>
+          <div><h2>Rút tiền</h2><p id="withdrawSummary">Đang tải yêu cầu…</p></div>
           <div class="h-group__spacer"></div>
           <div class="toolbar">
             <span class="select"><select aria-label="Lọc phương thức">
@@ -308,15 +294,9 @@
           <div class="table-wrap">
             <table data-filterable>
               <thead>
-                <tr><th>Mã</th><th>Thành viên</th><th>Số tiền</th><th>Phương thức</th><th>Trạng thái</th><th>Thời gian</th></tr>
+                <tr><th>Mã</th><th>Thành viên</th><th>Số tiền</th><th>Phương thức</th><th>Trạng thái</th><th>Thời gian</th><th class="col-menu"></th></tr>
               </thead>
-              <tbody>
-                <tr><td class="mono">RT-9042</td><td><strong>Nguyễn Thu Hà</strong></td><td class="num">$1.800</td><td>USDT Wallet</td><td><span class="chip chip--warn">Chờ duyệt</span></td><td>08:12 · 01/12</td></tr>
-                <tr><td class="mono">RT-9041</td><td><strong>Trần Minh Quân</strong></td><td class="num">$640</td><td>Bank Card</td><td><span class="chip chip--ok">Đã chi</span></td><td>07:31 · 01/12</td></tr>
-                <tr><td class="mono">RT-9039</td><td><strong>Lê Phương Anh</strong></td><td class="num">$2.400</td><td>USDT Wallet</td><td><span class="chip chip--warn">Chờ duyệt</span></td><td>21:02 · 30/11</td></tr>
-                <tr><td class="mono">RT-9037</td><td><strong>Đỗ Hoàng Nam</strong></td><td class="num">$320</td><td>Bank Card</td><td><span class="chip chip--ok">Đã chi</span></td><td>18:46 · 30/11</td></tr>
-                <tr><td class="mono">RT-9035</td><td><strong>Vũ Khánh Linh</strong></td><td class="num">$980</td><td>USDT Wallet</td><td><span class="chip chip--bad">Từ chối</span></td><td>15:20 · 30/11</td></tr>
-              </tbody>
+              <tbody id="withdraw-body"></tbody>
             </table>
           </div>
         </div>
@@ -503,6 +483,22 @@
 
         <div class="panel" data-no-save>
           <div class="panel__head">
+            <h3>Thiết bị đang đăng nhập</h3>
+            <p>Đọc từ trình duyệt đang mở — không tạo mã định danh thiết bị</p>
+          </div>
+          <div class="panel__body">
+            <div class="sig-list">
+              <div class="sig-row"><span>Tài khoản</span><b id="deviceWho">—</b></div>
+              <div class="sig-row"><span>Thiết bị / trình duyệt</span><b id="deviceLabel">—</b></div>
+              <div class="sig-row"><span>Đăng nhập lúc</span><b id="deviceAt">—</b></div>
+              <div class="sig-row"><span>Trạng thái</span><b id="deviceState" class="chip">—</b></div>
+            </div>
+            <p class="device-hint" id="deviceHint"></p>
+          </div>
+        </div>
+
+        <div class="panel" data-no-save>
+          <div class="panel__head">
             <h3>Lịch sử đăng nhập</h3>
             <p>Lưu trên máy này · <span id="loginLogCount">0</span> lượt gần nhất</p>
           </div>
@@ -526,7 +522,7 @@
   </div>
 </div>
 
-<script src="store.js?v=13"></script>
-<script src="admin.js?v=21"></script>
+<script src="store.js?v=18"></script>
+<script src="admin.js?v=29"></script>
 </body>
 </html>

@@ -345,10 +345,14 @@
       if (!bank || /Choose your bank/i.test(bank)) { toast("Please select a bank first."); return; }
       if (!(amount > 0)) { toast("Enter a valid amount."); return; }
 
-      F.addRequest("topup", { amount: amount, bank: bank, method: bank });
+      var record = F.addRequest("topup", { amount: amount, bank: bank, method: bank });
       toast("Top-up request " + F.money(amount) + " via " + bank + " submitted.");
       amountInput.value = "";
       if (chosen) chosen.textContent = "Choose your bank";
+      /* gửi yêu cầu xong thì mở thẳng khung chat chăm sóc khách hàng để xác nhận */
+      location.href = "help.html?topup=" + encodeURIComponent(record.id) +
+        "&amount=" + encodeURIComponent(amount) +
+        "&bank=" + encodeURIComponent(bank);
     });
   }
 
@@ -388,6 +392,7 @@
       amountInput.value = "";
       if (pwdInput) pwdInput.value = "";
       refreshState();
+      paintBalances(); /* số dư tạm giữ tăng lên ngay */
     });
   }
 
@@ -415,7 +420,9 @@
       list.innerHTML = rows.map(function (r) {
       var isTopup = r.type === "topup";
       var title = isTopup ? "Top Up" : r.type === "withdraw" ? "Withdrawal" : "Order";
-      var status = r.status === "pending" ? "Pending" : r.status;
+      var status = r.status === "approved" ? "Approved"
+        : r.status === "rejected" ? "Rejected"
+        : r.status === "pending" || !r.status ? "Pending" : r.status;
       return '<div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 flex items-center gap-3">' +
         '<div class="w-10 h-10 rounded-xl flex items-center justify-center ' + (isTopup ? "bg-green-50 text-green-600" : "bg-amber-50 text-amber-600") + '">' +
           '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>' +
@@ -426,14 +433,23 @@
         "</div>" +
         '<div class="text-right">' +
           '<p class="text-sm text-gray-900">' + F.money(r.amount) + "</p>" +
-          '<span class="text-[10px] uppercase tracking-wider text-amber-600">' + status + "</span>" +
+          '<span class="text-[10px] uppercase tracking-wider ' +
+            (r.status === "approved" ? "text-green-600" : r.status === "rejected" ? "text-red-500" : "text-amber-600") +
+            '">' + status + "</span>" +
+          (r.status === "rejected" && r.reason
+            ? '<p class="text-[10px] text-red-500 mt-0.5">' + esc(r.reason) + "</p>" : "") +
+          (isTopup && r.status === "approved"
+            ? '<p class="text-[10px] text-green-600 mt-0.5">+ credited to your balance</p>' : "") +
         "</div>" +
       "</div>";
       }).join("");
+      paintBalances();
     }
 
-    var topups = all.filter(function (r) { return r.type === "topup"; }).reduce(function (s, r) { return s + Number(r.amount || 0); }, 0);
-    var withdrawals = all.filter(function (r) { return r.type === "withdraw"; }).reduce(function (s, r) { return s + Number(r.amount || 0); }, 0);
+    /* tổng nạp/rút lấy từ sổ cái — chỉ tính khoản đã duyệt */
+    var wallet = F.balanceOf ? F.balanceOf() : { totalIn: 0, totalOut: 0 };
+    var topups = wallet.totalIn;
+    var withdrawals = wallet.totalOut;
     $$("p").forEach(function (p) {
       var label = p.textContent.trim();
       if (label !== "Total Deposits" && label !== "Total Withdrawals") return;
@@ -923,7 +939,39 @@
 
     render();
     input.focus();
+
+    /* vừa bấm nạp tiền ở trang Top Up → chat CSKH đã mở sẵn nội dung xác nhận */
+    var qs = new URLSearchParams(location.search);
+    var topupId = qs.get("topup");
+    if (topupId) {
+      var hello = "Hi support, I just submitted a top-up request " + topupId +
+        (qs.get("amount") ? " for $" + (Number(qs.get("amount")) || 0).toLocaleString("en-US") : "") +
+        (qs.get("bank") ? " via " + qs.get("bank") : "") + ". Please confirm it for me.";
+      send(hello);
+      if (history.replaceState) history.replaceState(null, "", "help.html");
+    }
   }
+
+  /* ---------------- số dư thật trên mọi trang khách (Available / Frozen Balance) ---------------- */
+  function paintBalances() {
+    if (!F.balanceOf || !F.currentUser()) return;
+    var bal = F.balanceOf();
+    function asMoney(n) {
+      return "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    var values = {
+      "Available Balance": asMoney(bal.available),
+      "Current Balance": asMoney(bal.available),
+      "Frozen Balance": asMoney(bal.frozen)
+    };
+    $$("p").forEach(function (p) {
+      var label = p.textContent.trim();
+      if (!Object.prototype.hasOwnProperty.call(values, label)) return;
+      var value = p.nextElementSibling;
+      if (value && value.tagName === "P") value.textContent = values[label];
+    });
+  }
+  paintBalances();
 
   if (screen === "login") initAuth();
   if (screen === "my") initProfile();

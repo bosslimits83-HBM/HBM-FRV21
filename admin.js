@@ -12,7 +12,13 @@
   var me = F && F.currentUser ? F.currentUser() : null;
   if (F && !me) { location.replace("login.html?next=admin.html"); return; }
 
-  if (me && !F.ownerId()) F.setOwner(me.id); /* lần đầu tiên mở quản trị: tài khoản này là admin tổng duy nhất */
+  /* Admin tổng chỉ thuộc về TÀI KHOẢN ĐỊNH TRƯỚC khai báo ở store.js (OWNER_ACCOUNT).
+     Trên máy/trình duyệt mới, người mở admin.html đầu tiên KHÔNG còn tự động thành admin tổng:
+     tài khoản khác chỉ thấy thông báo chặn. */
+  if (me && !F.ownerId()) {
+    var claim = F.claimOwner ? F.claimOwner() : { error: "Thiếu hàm claimOwner." };
+    if (claim.error) { showOwnerGate(); return; }
+  }
 
   /* CHỈ ĐÚNG 2 tài khoản vào được bảng quản trị: admin tổng (cố định) và admin phụ do admin tổng
      chỉ định trong Cài đặt. Mọi tài khoản khác (kể cả nhân viên sale) bị đẩy về trang khách. */
@@ -21,6 +27,31 @@
   if (me && !isOwner && !isSecond) { location.replace("my.html"); return; }
 
   var ROLE = isOwner ? "owner" : "admin2";
+
+  /* chặn khi máy này chưa có admin tổng và tài khoản đang đăng nhập không phải người định trước */
+  function showOwnerGate() {
+    var seed = F.ownerSeed ? F.ownerSeed() : { phone: "" };
+    var who = me ? me.name + " · " + me.phone : "chưa đăng nhập";
+    var gate = document.createElement("div");
+    gate.className = "gate";
+    gate.innerHTML =
+      '<div class="gate__card">' +
+        '<div class="gate__eyebrow">Forever 21 · Bảng quản trị</div>' +
+        '<h1 class="gate__title">Trang quản trị chưa được khởi tạo</h1>' +
+        '<p class="gate__text">Máy này chưa có admin tổng. Quyền admin tổng chỉ trao cho ' +
+          '<b>tài khoản định trước</b> — số điện thoại <b>' + (seed.phone || "—") + '</b>.</p>' +
+        '<div class="gate__who">Đang đăng nhập: <b>' + who + '</b> — không đúng tài khoản định trước.</div>' +
+        '<div class="gate__actions">' +
+          '<a class="gate__btn" href="login.html?next=admin.html">Đăng nhập tài khoản định trước</a>' +
+          '<a class="gate__btn gate__btn--ghost" href="my.html">Về trang của tôi</a>' +
+        '</div>' +
+        '<p class="gate__hint">Máy mới: đăng ký/đăng nhập đúng số điện thoại trên với mật khẩu khóa khởi tạo, ' +
+          'rồi mở lại trang này. Đổi người giữ quyền: sửa <code>OWNER_ACCOUNT</code> trong <code>store.js</code>.</p>' +
+      '</div>';
+    var shell = document.querySelector(".shell");
+    if (shell) shell.style.display = "none"; /* ẩn bảng quản trị phía sau lớp chặn */
+    document.body.appendChild(gate);
+  }
   var MY_CODE = "";
 
   var TITLES = {
@@ -65,6 +96,7 @@
       else b.removeAttribute("aria-current");
     });
 
+    if (tab === "dashboard") renderDashboard();
     pageTitle.textContent = TITLES[tab] || "Tổng quan";
     crumb.textContent = "Bảng quản trị / " + (TITLES[tab] || "Tổng quan");
     document.title = TITLES[tab] + " | Quản trị Forever 21";
@@ -164,17 +196,45 @@
     sel.addEventListener("change", function () { applyFilters(activeSection()); });
   });
 
-  /* ---------- bảng nạp tiền: chọn dòng, menu tác vụ, đóng băng tài khoản ---------- */
-  var TOPUPS = [
-    { id: "NP-24012", member: "Nguyễn Thu Hà", amount: "$2.000", bank: "Vietcombank", status: "pending", time: "08:31 · 01/12" },
-    { id: "NP-24011", member: "Trần Minh Quân", amount: "$500", bank: "Techcombank", status: "approved", time: "08:04 · 01/12" },
-    { id: "NP-24010", member: "Lê Phương Anh", amount: "$1.200", bank: "MB Bank", status: "approved", time: "07:52 · 01/12" },
-    { id: "NP-24009", member: "Đỗ Hoàng Nam", amount: "$3.000", bank: "ACB", status: "pending", time: "07:20 · 01/12" },
-    { id: "NP-24008", member: "Vũ Khánh Linh", amount: "$800", bank: "VIB", status: "rejected", time: "23:11 · 30/11" },
-    { id: "NP-24007", member: "Phạm Gia Bảo", amount: "$1.500", bank: "Sacombank", status: "approved", time: "22:40 · 30/11" }
-  ];
+  /* ---------- Nạp tiền / Rút tiền: đọc yêu cầu THẬT của khách (không còn mảng demo) ---------- */
   var ADMIN_KEY = "f21admin.v1";
   var selected = {};
+  var requestIndex = {};   /* id yêu cầu → yêu cầu thật kèm userId */
+  var topupIds = [];
+  var withdrawIds = [];
+
+  function escAttr(v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function requestRows(type) {
+    var rows = F && F.allRequests ? F.allRequests(type) : [];
+    rows.forEach(function (r) { requestIndex[r.id] = r; });
+    return rows;
+  }
+
+  function whenLabel(iso) {
+    var d = new Date(iso);
+    if (!iso || isNaN(d.getTime())) return "—";
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") +
+      " · " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+  }
+
+  function rowMenu(row, frozen) {
+    var status = row.status || "pending";
+    var head = status === "pending"
+      ? '<button role="menuitem" data-act="approve">' +
+          (row.type === "withdraw" ? "Duyệt và chi tiền" : "Duyệt và cộng tiền") + "</button>" +
+        '<button role="menuitem" data-act="reject">Từ chối (nhập lý do)</button><hr>'
+      : "";
+    return '<button class="row-menu__btn" data-menu aria-haspopup="menu" aria-expanded="false" title="Tác vụ">⋮</button>' +
+      '<div class="row-menu__list" role="menu" hidden>' + head +
+        '<button role="menuitem" data-act="freeze" class="' + (frozen ? "" : "danger") + '">' +
+          (frozen ? "Bỏ đóng băng tài khoản" : "Đóng băng tài khoản") + "</button>" +
+      "</div>";
+  }
 
   function adminState() {
     try {
@@ -208,37 +268,79 @@
   function renderTopup() {
     var body = document.getElementById("topup-body");
     if (!body) return;
-    var state = adminState();
+    var rows = requestRows("topup");
+    topupIds = rows.map(function (r) { return r.id; });
 
-    body.innerHTML = TOPUPS.map(function (row) {
-      var status = state.status[row.id] || row.status;
-      var frozen = state.frozen.indexOf(row.member) !== -1;
-      return '<tr data-id="' + row.id + '" data-member="' + row.member + '">' +
+    body.innerHTML = rows.length ? rows.map(function (row) {
+      var status = row.status || "pending";
+      var account = accountById(row.userId);
+      var frozen = !!(account && account.frozen);
+      var name = account ? account.name : row.customerName;
+      return '<tr data-id="' + row.id + '" data-user="' + row.userId + '" data-member="' + escAttr(name) + '">' +
         '<td class="col-check"><input type="checkbox" class="row-check" data-id="' + row.id + '" ' +
           (selected[row.id] ? "checked" : "") + ' aria-label="Chọn ' + row.id + '"></td>' +
         '<td class="mono">' + row.id + "</td>" +
-        '<td><strong>' + row.member + "</strong>" +
+        "<td><strong>" + escAttr(name) + "</strong>" +
           (frozen ? ' <span class="chip chip--frozen">Đã đóng băng</span>' : "") + "</td>" +
-        '<td class="num">' + row.amount + "</td>" +
-        "<td>" + row.bank + "</td>" +
-        "<td>" + statusChip(status) + "</td>" +
-        "<td>" + row.time + "</td>" +
-        '<td class="col-menu"><div class="row-menu">' +
-          '<button class="row-menu__btn" data-menu aria-haspopup="menu" aria-expanded="false" title="Tác vụ">⋮</button>' +
-          '<div class="row-menu__list" role="menu" hidden>' +
-            '<button role="menuitem" data-act="approve">Duyệt yêu cầu</button>' +
-            '<button role="menuitem" data-act="reject">Từ chối</button>' +
-            '<hr>' +
-            '<button role="menuitem" data-act="freeze" class="' + (frozen ? "" : "danger") + '">' +
-              (frozen ? "Bỏ đóng băng tài khoản" : "Đóng băng tài khoản") + "</button>" +
-          "</div>" +
-        "</div></td>" +
+        '<td class="num">' + money2(amountOf(row.amount)) + "</td>" +
+        "<td>" + escAttr(row.bank || row.method || "—") + "</td>" +
+        "<td>" + statusChip(status) +
+          (status === "rejected" && row.reason ? '<div class="row-note">' + escAttr(row.reason) + "</div>" : "") + "</td>" +
+        "<td>" + whenLabel(row.createdAt) + "</td>" +
+        '<td class="col-menu"><div class="row-menu">' + rowMenu(row, frozen) + "</div></td>" +
       "</tr>";
-    }).join("");
+    }).join("") : '<tr><td colspan="8" class="table-empty">Chưa có yêu cầu nạp tiền nào từ khách.</td></tr>';
 
     var all = document.getElementById("topup-all");
-    if (all) all.checked = TOPUPS.every(function (r) { return selected[r.id]; });
+    if (all) all.checked = topupIds.length > 0 && topupIds.every(function (id) { return selected[id]; });
+
+    var summary = document.getElementById("topupSummary");
+    if (summary) {
+      var pendingRows = rows.filter(function (r) { return (r.status || "pending") === "pending"; });
+      var total = pendingRows.reduce(function (s, r) { return s + amountOf(r.amount); }, 0);
+      summary.textContent = pendingRows.length + " yêu cầu đang chờ · tổng " + money2(total) +
+        " · " + rows.length + " yêu cầu tổng";
+    }
+    var navTopup = document.getElementById("navTopupCount");
+    if (navTopup) {
+      navTopup.textContent = String(rows.filter(function (r) { return (r.status || "pending") === "pending"; }).length);
+    }
     syncBulkBar();
+  }
+
+  function renderWithdraw() {
+    var body = document.getElementById("withdraw-body");
+    if (!body) return;
+    var rows = requestRows("withdraw");
+    withdrawIds = rows.map(function (r) { return r.id; });
+
+    body.innerHTML = rows.length ? rows.map(function (row) {
+      var status = row.status || "pending";
+      var account = accountById(row.userId);
+      var frozen = !!(account && account.frozen);
+      var name = account ? account.name : row.customerName;
+      return '<tr data-id="' + row.id + '" data-user="' + row.userId + '" data-member="' + escAttr(name) + '">' +
+        '<td class="mono">' + row.id + "</td>" +
+        "<td><strong>" + escAttr(name) + "</strong>" +
+          (frozen ? ' <span class="chip chip--frozen">Đã đóng băng</span>' : "") + "</td>" +
+        '<td class="num">' + money2(amountOf(row.amount)) + "</td>" +
+        "<td>" + escAttr(row.method || row.bank || "—") + "</td>" +
+        "<td>" + statusChip(status) +
+          (status === "rejected" && row.reason ? '<div class="row-note">' + escAttr(row.reason) + "</div>" : "") + "</td>" +
+        "<td>" + whenLabel(row.createdAt) + "</td>" +
+        '<td class="col-menu"><div class="row-menu">' + rowMenu(row, frozen) + "</div></td>" +
+      "</tr>";
+    }).join("") : '<tr><td colspan="7" class="table-empty">Chưa có yêu cầu rút tiền nào từ khách.</td></tr>';
+
+    var summary = document.getElementById("withdrawSummary");
+    if (summary) {
+      var pendingRows = rows.filter(function (r) { return (r.status || "pending") === "pending"; });
+      summary.textContent = pendingRows.length + " yêu cầu đang chờ xử lý · " + rows.length + " yêu cầu tổng";
+    }
+    var navWithdraw = document.getElementById("navWithdrawCount");
+    if (navWithdraw) {
+      navWithdraw.textContent = String(rows.filter(function (r) { return (r.status || "pending") === "pending"; }).length);
+    }
   }
 
   function syncBulkBar() {
@@ -259,12 +361,42 @@
     });
   }
 
-  function setRowsStatus(ids, status) {
-    var state = adminState();
-    ids.forEach(function (id) { state.status[id] = status; });
-    commitState(state);
+  /* duyệt / từ chối thật: ghi trạng thái vào yêu cầu của khách + một dòng sổ cái khi duyệt */
+  function reviewIds(ids, status, reason) {
+    var done = 0, firstError = "";
+    ids.forEach(function (id) {
+      var row = requestIndex[id];
+      if (!row) return;
+      var result = F.reviewRequest(row.userId, id, status, { reason: reason });
+      if (result && result.error) { if (!firstError) firstError = result.error; return; }
+      done++;
+    });
+    selected = {};
     renderTopup();
-    adminToast(status === "approved" ? "Đã duyệt " + ids.length + " yêu cầu." : "Đã từ chối " + ids.length + " yêu cầu.");
+    renderWithdraw();
+    renderDashboard();
+    if (done) {
+      adminToast(status === "approved"
+        ? "Đã duyệt " + done + " yêu cầu và cập nhật số dư khách."
+        : "Đã từ chối " + done + " yêu cầu.");
+    }
+    if (firstError) adminToast(firstError);
+  }
+
+  function askReason(ids, type) {
+    if (!ids.length) return;
+    openModal({
+      title: "Từ chối " + ids.length + " yêu cầu " + (type === "withdraw" ? "rút tiền" : "nạp tiền"),
+      bodyHtml: amodalField("Lý do từ chối (khách sẽ thấy)", "reason", ""),
+      okLabel: "Từ chối yêu cầu",
+      onSubmit: function (v) {
+        if (!v.reason || v.reason.length < 3) {
+          adminToast("Nhập lý do từ chối (ít nhất 3 ký tự).");
+          return false;
+        }
+        reviewIds(ids, "rejected", v.reason);
+      }
+    });
   }
 
   function toggleFreeze(keys) {
@@ -309,10 +441,11 @@
         var id = row.getAttribute("data-id");
         var member = row.getAttribute("data-member");
         var act = actBtn.getAttribute("data-act");
+        var userId = row.getAttribute("data-user");
         closeMenus();
-        if (act === "approve") setRowsStatus([id], "approved");
-        if (act === "reject") setRowsStatus([id], "rejected");
-        if (act === "freeze") toggleFreeze([member]);
+        if (act === "approve") reviewIds([id], "approved");
+        if (act === "reject") askReason([id], (requestIndex[id] || {}).type);
+        if (act === "freeze" && userId) toggleFreeze([userId]);
       }
     });
 
@@ -321,7 +454,7 @@
       if (!check) return;
       selected[check.getAttribute("data-id")] = check.checked;
       var all = document.getElementById("topup-all");
-      if (all) all.checked = TOPUPS.every(function (r) { return selected[r.id]; });
+      if (all) all.checked = topupIds.length > 0 && topupIds.every(function (id) { return selected[id]; });
       syncBulkBar();
     });
   }
@@ -329,7 +462,7 @@
   var selectAll = document.getElementById("topup-all");
   if (selectAll) {
     selectAll.addEventListener("change", function () {
-      TOPUPS.forEach(function (r) { selected[r.id] = selectAll.checked; });
+      topupIds.forEach(function (id) { selected[id] = selectAll.checked; });
       renderTopup();
     });
   }
@@ -342,15 +475,42 @@
       var ids = selectedIds();
       if (!ids.length) return;
       var act = btn.getAttribute("data-bulk");
-      if (act === "approve") setRowsStatus(ids, "approved");
-      if (act === "reject") setRowsStatus(ids, "rejected");
+      if (act === "approve") { reviewIds(ids, "approved"); return; }
+      if (act === "reject") { askReason(ids); return; }
       if (act === "freeze") {
-        var members = TOPUPS.filter(function (r) { return ids.indexOf(r.id) !== -1; })
-          .map(function (r) { return r.member; });
-        toggleFreeze(members);
+        var users = ids.map(function (id) { return (requestIndex[id] || {}).userId; })
+          .filter(function (u, i, arr) { return u && arr.indexOf(u) === i; });
+        toggleFreeze(users);
       }
       selected = {};
       renderTopup();
+    });
+  }
+
+  /* ---------- rút tiền: cùng bộ tác vụ trên yêu cầu thật ---------- */
+  var withdrawBody = document.getElementById("withdraw-body");
+  if (withdrawBody) {
+    withdrawBody.addEventListener("click", function (e) {
+      var menuBtn = e.target.closest("[data-menu]");
+      if (menuBtn) {
+        e.stopPropagation();
+        var list = menuBtn.nextElementSibling;
+        var wasOpen = !list.hidden;
+        closeMenus();
+        if (!wasOpen) { list.hidden = false; menuBtn.setAttribute("aria-expanded", "true"); }
+        return;
+      }
+      var actBtn = e.target.closest("[data-act]");
+      if (!actBtn) return;
+      e.stopPropagation();
+      var row = actBtn.closest("tr");
+      var id = row.getAttribute("data-id");
+      var userId = row.getAttribute("data-user");
+      var act = actBtn.getAttribute("data-act");
+      closeMenus();
+      if (act === "approve") reviewIds([id], "approved");
+      if (act === "reject") askReason([id], "withdraw");
+      if (act === "freeze" && userId) toggleFreeze([userId]);
     });
   }
 
@@ -692,30 +852,6 @@
   }
 
   /* ---------- thành viên: thêm mới ---------- */
-  var membersTableBody = document.querySelector("#tab-members tbody");
-  function storedMembers() {
-    var state = adminState();
-    return state.members || [];
-  }
-  function memberRowHtml(m) {
-    return '<tr data-member="' + m.name + '" data-added="' + m.id + '">' +
-      '<td class="mono">' + m.id + "</td>" +
-      '<td class="m-name"><strong>' + m.name + "</strong></td>" +
-      '<td class="mono">' + m.phone + "</td>" +
-      '<td><span class="chip">' + m.vip + "</span></td>" +
-      '<td class="num">$0</td>' +
-      "<td>0</td>" +
-      '<td class="m-status"><span class="chip chip--ok">Đang hoạt động</span></td>' +
-      '<td class="m-actions"></td>' +
-    "</tr>";
-  }
-  function appendStoredMembers() {
-    if (!membersTableBody) return;
-    storedMembers().forEach(function (m) {
-      if (membersTableBody.querySelector('[data-added="' + m.id + '"]')) return;
-      membersTableBody.insertAdjacentHTML("afterbegin", memberRowHtml(m));
-    });
-  }
   var addMemberBtn = document.getElementById("addMember");
   if (addMemberBtn) {
     addMemberBtn.addEventListener("click", function () {
@@ -743,15 +879,11 @@
   var approveAllBtn = document.getElementById("approveAllTopups");
   if (approveAllBtn) {
     approveAllBtn.addEventListener("click", function () {
-      var state = adminState();
-      var n = 0;
-      TOPUPS.forEach(function (r) {
-        var current = state.status[r.id] || r.status;
-        if (current !== "approved") { state.status[r.id] = "approved"; n++; }
-      });
-      commitState(state);
-      renderTopup();
-      adminToast(n ? "Đã duyệt " + n + " yêu cầu nạp." : "Không còn yêu cầu nạp nào chờ duyệt.");
+    var ids = requestRows("topup")
+      .filter(function (r) { return (r.status || "pending") === "pending"; })
+      .map(function (r) { return r.id; });
+    if (!ids.length) { adminToast("Không còn yêu cầu nạp nào chờ duyệt."); return; }
+    reviewIds(ids, "approved");
     });
   }
 
@@ -936,8 +1068,8 @@
   var notifEl = null;
   function closeNotif() { if (notifEl) notifEl.classList.remove("is-open"); }
   function pendingTopupCount() {
-    var state = adminState();
-    return TOPUPS.filter(function (r) { return (state.status[r.id] || r.status) === "pending"; }).length;
+    return (F && F.allRequests ? F.allRequests("topup") : [])
+      .filter(function (r) { return (r.status || "pending") === "pending"; }).length;
   }
   function chipsWith(rootSelector, text) {
     var root = document.querySelector(rootSelector);
@@ -1212,6 +1344,151 @@
     });
   }
 
+  /* ---------- Tổng quan: số liệu thật lấy từ dữ liệu đang lưu ---------- */
+  function dayKey(value) {
+    var d = new Date(value);
+    return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+  }
+
+  function amountOf(value) {
+    var n = Number(String(value == null ? "" : value).replace(/[^0-9.]/g, ""));
+    return isFinite(n) ? n : 0;
+  }
+
+  function setKpi(valueId, footId, value, footHtml) {
+    var v = document.getElementById(valueId);
+    if (v) v.textContent = value;
+    var f = document.getElementById(footId);
+    if (f) f.innerHTML = footHtml;
+  }
+
+  function renderDashboard() {
+    if (!F) return;
+
+    var orders = F.allOrders ? F.allOrders() : [];
+    var topups = F.allRequests ? F.allRequests("topup") : [];
+    var orderState = adminState().orderStatus || {};
+
+    var now = new Date();
+    var monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    var prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+    var today = dayKey(now);
+
+    var revenue = 0, thisMonth = 0, lastMonth = 0, pending = 0, processing = 0;
+
+    orders.forEach(function (o) {
+      var status = orderState[o.id] || o.status || "pending";
+      var at = o.createdAt ? new Date(o.createdAt).getTime() : 0;
+      if (status !== "refunded") {
+        var value = amountOf(o.amount != null ? o.amount : o.price);
+        revenue += value;
+        if (at >= monthStart) thisMonth += value;
+        else if (at >= prevStart) lastMonth += value;
+      }
+      if (status === "pending") pending++;
+      else if (status === "processing") processing++;
+    });
+
+    var revFoot;
+    if (lastMonth > 0) {
+      var pct = Math.round(((thisMonth - lastMonth) / lastMonth) * 1000) / 10;
+      revFoot = '<span class="delta' + (pct < 0 ? " delta--down" : "") + '">' +
+        (pct > 0 ? "+" : "") + String(pct).replace(".", ",") + "%</span> so với tháng trước";
+    } else {
+      revFoot = '<span class="delta">' + money2(thisMonth) + "</span> ghi nhận trong tháng này";
+    }
+    setKpi("kpiRevenue", "kpiRevenueFoot", money2(revenue), revFoot);
+
+    var customers = F.customers ? F.customers() : [];
+    var weekAgo = Date.now() - 7 * 86400000;
+    var fresh = customers.filter(function (c) {
+      return c.createdAt && new Date(c.createdAt).getTime() >= weekAgo;
+    }).length;
+    setKpi("kpiMembers", "kpiMembersFoot", String(customers.length),
+      '<span class="delta">+' + fresh + "</span> trong 7 ngày");
+
+    setKpi("kpiPending", "kpiPendingFoot", String(pending),
+      '<span class="delta">' + processing + "</span> đơn đang xử lý · " + orders.length + " đơn tổng");
+
+    var todayTotal = 0, todayCount = 0, waiting = 0;
+    topups.forEach(function (t) {
+      var status = t.status || "pending";
+      if (status === "pending") waiting++;
+      if (status !== "approved" || !t.createdAt || dayKey(t.createdAt) !== today) return;
+      todayTotal += amountOf(t.amount);
+      todayCount++;
+    });
+    setKpi("kpiTopup", "kpiTopupFoot", money2(todayTotal),
+      '<span class="delta">' + waiting + "</span> yêu cầu chờ duyệt · " + todayCount + " hôm nay");
+
+    /* biểu đồ 7 ngày: doanh thu từng ngày, cao nhất = 100% */
+    var dayLabels = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+    var startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    var days = [];
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date(startOfToday - i * 86400000);
+      days.push({ key: dayKey(d), label: dayLabels[d.getDay()], total: 0 });
+    }
+    var bucket = {};
+    days.forEach(function (day) { bucket[day.key] = day; });
+    orders.forEach(function (o) {
+      var status = orderState[o.id] || o.status || "pending";
+      if (status === "refunded" || !o.createdAt) return;
+      var slot = bucket[dayKey(o.createdAt)];
+      if (slot) slot.total += amountOf(o.amount != null ? o.amount : o.price);
+    });
+
+    var maxDay = Math.max.apply(null, days.map(function (day) { return day.total; }).concat([0]));
+    var chart = document.getElementById("revChart");
+    if (chart) {
+      chart.innerHTML = days.map(function (day) {
+        var h = maxDay && day.total > 0 ? Math.max(3, Math.round(day.total / maxDay * 100)) : 0;
+        return '<div class="chart__col"><div class="chart__bar" style="height:' + h + '%" title="' +
+          day.label + " · " + money2(day.total) + '"><span>' + money2(day.total) + "</span></div>" +
+          '<div class="chart__x">' + day.label + "</div></div>";
+      }).join("");
+    }
+
+    /* xu hướng: 3 ngày gần nhất so với 3 ngày trước đó */
+    var recentDays = days.slice(4).reduce(function (s, day) { return s + day.total; }, 0);
+    var olderDays = days.slice(1, 4).reduce(function (s, day) { return s + day.total; }, 0);
+    var trend = document.getElementById("revTrend");
+    if (trend) {
+      if (recentDays > olderDays) { trend.textContent = "Đang tăng"; trend.className = "chip chip--ok"; }
+      else if (recentDays < olderDays) { trend.textContent = "Đang giảm"; trend.className = "chip chip--bad"; }
+      else { trend.textContent = "Đi ngang"; trend.className = "chip"; }
+    }
+
+    /* 5 yêu cầu nạp tiền gần nhất */
+    var topupBody = document.getElementById("dashTopups");
+    if (topupBody) {
+      var recentTopups = topups.slice(0, 5);
+      topupBody.innerHTML = recentTopups.length ? recentTopups.map(function (t) {
+        var status = t.status || "pending";
+        var at = t.createdAt ? new Date(t.createdAt) : null;
+        var when = at && !isNaN(at.getTime())
+          ? at.toTimeString().slice(0, 5) + " · " +
+            String(at.getDate()).padStart(2, "0") + "/" + String(at.getMonth() + 1).padStart(2, "0")
+          : "—";
+        return "<tr>" +
+          '<td class="mono">' + t.id + "</td>" +
+          "<td><strong>" + t.customerName + "</strong></td>" +
+          '<td class="num">' + money2(amountOf(t.amount)) + "</td>" +
+          "<td>" + (t.bank || t.method || "—") + "</td>" +
+          "<td>" + statusChip(status) + "</td>" +
+          "<td>" + when + "</td>" +
+        "</tr>";
+      }).join("") : '<tr><td colspan="6" class="table-empty">Chưa có yêu cầu nạp tiền nào.</td></tr>';
+    }
+
+    var stamp = document.getElementById("dashUpdated");
+    if (stamp) {
+      stamp.textContent = "Cập nhật lúc " +
+        now.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) + " · " +
+        now.toLocaleDateString("vi-VN");
+    }
+  }
+
   /* ---------- Cài đặt: quyền truy cập (đúng 2 người) · lịch sử đăng nhập · đổi mật khẩu ---------- */
   function fmtTime(iso) {
     var d = new Date(iso);
@@ -1304,9 +1581,78 @@
           (row.kind === "register" ? ' <span class="chip chip--muted">Đăng ký mới</span>' : "") + "</td>" +
         '<td class="mono">' + row.phone + "</td>" +
         "<td>" + role + "</td>" +
-        "<td>" + (row.device || "—") + "</td>" +
+        "<td>" + (row.device || "—") +
+          (row.newDevice ? ' <span class="chip chip--warn">Thiết bị mới</span>' : "") + "</td>" +
       "</tr>";
     }).join("");
+  }
+
+  /* ---------- thông báo thiết bị đang đăng nhập (theo tên trình duyệt/HDH, không dùng mã thiết bị) ---------- */
+  function renderDeviceNotice() {
+    if (!F || !F.currentSession) return;
+    var session = F.currentSession();
+    if (!session) return;
+
+    var who = document.getElementById("deviceWho");
+    var label = document.getElementById("deviceLabel");
+    var at = document.getElementById("deviceAt");
+    var state = document.getElementById("deviceState");
+    var hint = document.getElementById("deviceHint");
+    var isNew = !!session.newDevice;
+
+    if (who) who.textContent = session.user.name + " · " + session.user.phone;
+    if (label) label.textContent = session.device + " (" + session.deviceType + ")";
+    if (at) at.textContent = session.at ? fmtTime(session.at) : "—";
+    if (state) {
+      state.textContent = isNew ? "Thiết bị mới" : "Thiết bị quen thuộc";
+      state.className = "chip " + (isNew ? "chip--warn" : "chip--ok");
+    }
+    if (hint) {
+      hint.textContent = isNew
+        ? "Trình duyệt này chưa từng đăng nhập tài khoản trên trước đây. Nếu không phải bạn, đổi mật khẩu ngay bên dưới."
+        : "Thiết bị được nhận biết theo tên trình duyệt và hệ điều hành — không lưu mã định danh thiết bị.";
+    }
+
+    var contentEl = document.querySelector(".content");
+    if (!contentEl) return;
+    var old = document.getElementById("deviceNotice");
+    if (old) old.parentNode.removeChild(old);
+
+    var seen = F.deviceNoticeSeen ? F.deviceNoticeSeen() : null;
+    if (!isNew || seen === session.entryId) return;
+
+    var box = document.createElement("div");
+    box.id = "deviceNotice";
+    box.className = "device-notice";
+    box.innerHTML =
+      '<div class="device-notice__body">' +
+        '<div class="device-notice__title">Thiết bị đang đăng nhập: ' + session.device + "</div>" +
+        '<div class="device-notice__text">Tài khoản <b>' + session.user.name +
+          "</b> vừa đăng nhập từ một thiết bị mới lúc " + fmtTime(session.at) +
+          ". Nếu không phải bạn, hãy đổi mật khẩu và kiểm tra lại lịch sử đăng nhập.</div>" +
+      "</div>" +
+      '<div class="device-notice__actions">' +
+        '<button class="device-notice__btn" type="button" id="deviceNoticePwd">Đổi mật khẩu</button>' +
+        '<button class="device-notice__btn device-notice__btn--ghost" type="button" id="deviceNoticeOk">Đã hiểu</button>' +
+      "</div>";
+
+    var pwdBtn = box.querySelector("#deviceNoticePwd");
+    if (pwdBtn) {
+      pwdBtn.addEventListener("click", function () {
+        setTab("settings");
+        var field = document.getElementById("pwdCurrent");
+        if (field) { field.scrollIntoView({ block: "center" }); field.focus(); }
+      });
+    }
+    var okBtn = box.querySelector("#deviceNoticeOk");
+    if (okBtn) {
+      okBtn.addEventListener("click", function () {
+        if (F.dismissDeviceNotice) F.dismissDeviceNotice(session.entryId);
+        if (box.parentNode) box.parentNode.removeChild(box);
+      });
+    }
+
+    contentEl.insertBefore(box, contentEl.firstChild);
   }
 
   var clearLogBtn = document.getElementById("clearLoginLog");
@@ -1365,9 +1711,12 @@
   applySettings();
   renderAdminAccess();
   renderLoginLog();
+  renderDeviceNotice();
+  renderDashboard();
 
   renderTiers();
   renderTopup();
+  renderWithdraw();
   renderProducts();
 
   var initial = (location.hash || "").replace("#", "");

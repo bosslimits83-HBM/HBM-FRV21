@@ -91,24 +91,51 @@
     return { user: account };
   }
 
-  /* ---------------- lịch sử đăng nhập (lưu trên máy này) ---------------- */
+  /* ---------------- tên thiết bị (KHÔNG tạo mã định danh thiết bị) ----------------
+     Chỉ đọc tên trình duyệt + hệ điều hành từ chuỗi userAgent để hiển thị và so sánh.
+     Không sinh ID, không lấy dấu vân tay, không lưu gì thêm về máy. */
+  function deviceInfo() {
+    var agent = String(navigator.userAgent || "");
+    var os = /Android/i.test(agent) ? "Android"
+      : /iPhone|iPad|iPod/i.test(agent) ? "iPhone/iPad"
+      : /Windows/i.test(agent) ? "Windows"
+      : /Mac OS X|Macintosh/i.test(agent) ? "macOS"
+      : /Linux/i.test(agent) ? "Linux"
+      : "Hệ điều hành khác";
+    var browser = /Edg\//i.test(agent) ? "Edge"
+      : /OPR\/|Opera/i.test(agent) ? "Opera"
+      : /Chrome\//i.test(agent) ? "Chrome"
+      : /Firefox\//i.test(agent) ? "Firefox"
+      : /Safari\//i.test(agent) ? "Safari"
+      : "Trình duyệt khác";
+    var phone = /Mobi|Android|iPhone|iPad|iPod/i.test(agent);
+    return { label: browser + " · " + os, type: phone ? "Điện thoại" : "Máy tính" };
+  }
+
+  /* ---------------- lịch sử đăng nhập (lưu trên máy này) ----------------
+     Mỗi lượt đăng nhập ghi lại nhãn thiết bị; lượt đầu tiên của một tài khoản từ một nhãn
+     chưa từng xuất hiện được đánh dấu newDevice → trang quản trị hiện thông báo thiết bị mới. */
   function recordLogin(account, kind) {
-    if (!account) return;
+    if (!account) return null;
     var log = read("loginLog", []);
     if (!Array.isArray(log)) log = [];
-    var agent = String(navigator.userAgent || "");
-    var device = /Mobi|Android|iPhone|iPad/i.test(agent) ? "Điện thoại" : "Máy tính";
-    log.unshift({
+    var info = deviceInfo();
+    var known = log.some(function (e) { return e.userId === account.id && e.device === info.label; });
+    var entry = {
       id: uid("LG"),
       userId: account.id,
       name: account.name,
       phone: account.phone,
       role: account.role || "customer",
       kind: kind || "login",
-      device: device,
+      device: info.label,
+      deviceType: info.type,
+      newDevice: !known,
       at: new Date().toISOString()
-    });
+    };
+    log.unshift(entry);
     write("loginLog", log.slice(0, 300));
+    return entry;
   }
 
   function loginLog() {
@@ -118,6 +145,34 @@
 
   function clearLoginLog() {
     write("loginLog", []);
+  }
+
+  /* phiên đang dùng trên máy này: thiết bị, giờ đăng nhập, có phải thiết bị mới không */
+  function currentSession() {
+    var user = currentUser();
+    if (!user) return null;
+    var entry = loginLog().filter(function (e) { return e.userId === user.id; })[0] || null;
+    var info = deviceInfo();
+    /* luôn hiển thị thiết bị THẬT đang mở trang; nếu lượt đăng nhập gần nhất ghi nhãn khác
+       (ví dụ dữ liệu cũ chỉ lưu "Máy tính") thì coi như thiết bị mới để người dùng xác nhận lại */
+    var sameDevice = !!(entry && entry.device === info.label);
+    return {
+      user: user,
+      at: entry ? entry.at : null,
+      device: info.label,
+      deviceType: info.type,
+      newDevice: entry ? (sameDevice ? !!entry.newDevice : true) : true,
+      entryId: entry ? entry.id : null
+    };
+  }
+
+  /* đã bấm "Đã hiểu" thông báo thiết bị mới của lượt đăng nhập nào */
+  function deviceNoticeSeen() {
+    return read("deviceNoticeSeen", null);
+  }
+
+  function dismissDeviceNotice(entryId) {
+    write("deviceNoticeSeen", entryId || null);
   }
 
   /* đổi mật khẩu của CHÍNH tài khoản đang đăng nhập (cần đúng mật khẩu cũ) */
@@ -295,22 +350,46 @@
     return { sale: found };
   }
 
-  /* ---------------- admin tổng: DUY NHẤT, ghi một lần và không đổi ---------------- */
+  /* ---------------- admin tổng: DUY NHẤT, ghi một lần và không đổi ----------------
+     TÀI KHOẢN ĐỊNH TRƯỚC: quyền admin tổng chỉ trao cho đúng tài khoản có cặp số điện thoại
+     + mật khẩu khai báo dưới đây. Máy/trình duyệt mới KHÔNG còn tự trao quyền cho người mở
+     admin.html đầu tiên; người đó phải đăng nhập đúng tài khoản này.
+     ➜ Triển khai sang máy khác: sửa OWNER_ACCOUNT thành tài khoản admin của bạn rồi tải lại trang. */
+  var OWNER_ACCOUNT = { phone: "0900000001", password: "123456" };
   var OWNER_KEY = "ownerId";
 
   function ownerId() {
     return read(OWNER_KEY, null);
   }
 
-  function setOwner(id) {
+  function ownerSeed() {
+    return { phone: digits(OWNER_ACCOUNT.phone), password: String(OWNER_ACCOUNT.password) };
+  }
+
+  /* tài khoản này có đúng là tài khoản admin tổng định trước không */
+  function isOwnerAccount(account) {
+    var seed = ownerSeed();
+    return !!(account && account.phone === seed.phone &&
+      String(account.password || "") === seed.password);
+  }
+
+  /* nhận quyền admin tổng cho tài khoản đang đăng nhập, chỉ khi:
+     · chưa ai giữ quyền (hoặc tài khoản giữ quyền đã bị xoá), và
+     · tài khoản đang đăng nhập đúng người định trước ở OWNER_ACCOUNT. */
+  function claimOwner() {
     var current = ownerId();
-    if (current) return current;
-    write(OWNER_KEY, id);
-    var list = accounts().map(function (a) {
-      return a.id === id ? Object.assign({}, a, { role: "owner" }) : a;
-    });
-    write("accounts", list);
-    return id;
+    var holder = current ? accounts().filter(function (a) { return a.id === current; })[0] : null;
+    if (holder) return { id: current, existed: true };
+
+    var user = currentUser();
+    if (!user) return { error: "Chưa đăng nhập." };
+    if (!isOwnerAccount(user)) return { error: "Tài khoản này không phải admin tổng định trước." };
+
+    write(OWNER_KEY, user.id);
+    write("accounts", accounts().map(function (a) {
+      return a.id === user.id ? Object.assign({}, a, { role: "owner" }) : a;
+    }));
+    return { id: user.id, user: user, claimed: true };
   }
 
   /* admin phụ: người thứ hai duy nhất được vào bảng quản trị, do admin tổng chỉ định.
@@ -463,6 +542,28 @@
     });
   }
 
+  /* mọi yêu cầu (nạp / rút / đơn) của tất cả tài khoản, kèm tên khách — dùng cho Tổng quan */
+  function allRequests(type) {
+    var all = read("requests", {});
+    var byId = {};
+    accounts().forEach(function (a) { byId[a.id] = a; });
+    var out = [];
+    Object.keys(all).forEach(function (userId) {
+      (all[userId] || []).forEach(function (r) {
+        if (type && r.type !== type) return;
+        var acc = byId[userId] || null;
+        out.push(Object.assign({}, r, {
+          userId: userId,
+          customerName: acc ? acc.name : "—",
+          customerPhone: acc ? acc.phone : ""
+        }));
+      });
+    });
+    return out.sort(function (x, y) {
+      return String(y.createdAt || "").localeCompare(String(x.createdAt || ""));
+    });
+  }
+
   function allOrders() {
     var all = read("requests", {});
     var byId = {};
@@ -559,6 +660,117 @@
     return record;
   }
 
+  /* ---------------- ví số dư & sổ cái ----------------
+     Số dư KHÔNG lưu riêng — luôn tính lại từ sổ cái (credit − debit) nên không bao giờ lệch.
+     Mỗi lần duyệt nạp/rút ghi đúng MỘT dòng sổ cái gắn với mã yêu cầu; từ chối thì không ghi sổ. */
+  function amountOf(value) {
+    if (typeof value === "number") return isFinite(value) ? value : 0;
+    var s = String(value == null ? "" : value).replace(/[^0-9.,]/g, "");
+    if (!s) return 0;
+    if (s.lastIndexOf(",") > s.lastIndexOf(".")) s = s.replace(/\./g, "").replace(",", ".");
+    else s = s.replace(/,/g, "");
+    var n = Number(s);
+    return isFinite(n) ? n : 0;
+  }
+
+  function ledgerAll() {
+    var all = read("ledger", {});
+    return all && typeof all === "object" ? all : {};
+  }
+
+  function ledger(userId) {
+    var list = ledgerAll()[userId || ownerKey()];
+    return Array.isArray(list) ? list : [];
+  }
+
+  function addLedgerEntry(userId, entry) {
+    var all = ledgerAll();
+    var list = Array.isArray(all[userId]) ? all[userId] : [];
+    var record = Object.assign({
+      id: uid("GD"),
+      at: new Date().toISOString()
+    }, entry);
+    list.unshift(record);
+    all[userId] = list.slice(0, 500);
+    write("ledger", all);
+    return record;
+  }
+
+  function balanceOf(userId) {
+    var id = userId || ownerKey();
+    var available = 0, totalIn = 0, totalOut = 0;
+    ledger(id).forEach(function (e) {
+      var credit = Number(e.credit) || 0;
+      var debit = Number(e.debit) || 0;
+      available += credit - debit;
+      totalIn += credit;
+      totalOut += debit;
+    });
+    /* tiền khách đang xin rút nhưng chưa duyệt → hiển thị ở ô "Frozen Balance" */
+    var frozen = (read("requests", {})[id] || []).reduce(function (sum, r) {
+      return r.type === "withdraw" && (r.status || "pending") === "pending"
+        ? sum + amountOf(r.amount) : sum;
+    }, 0);
+    return { available: available, frozen: frozen, totalIn: totalIn, totalOut: totalOut };
+  }
+
+  /* duyệt / từ chối yêu cầu nạp hoặc rút — kết quả ghi thẳng vào yêu cầu (một nguồn duy nhất) */
+  function reviewRequest(userId, requestId, status, extra) {
+    var all = read("requests", {});
+    var list = Array.isArray(all[userId]) ? all[userId] : [];
+    var target = list.filter(function (r) { return r.id === requestId; })[0] || null;
+    if (!target) return { error: "Không tìm thấy yêu cầu." };
+    if (target.type !== "topup" && target.type !== "withdraw") {
+      return { error: "Chỉ duyệt được yêu cầu nạp hoặc rút." };
+    }
+    if ((target.status || "pending") !== "pending") {
+      return { error: "Yêu cầu " + target.id + " đã được xử lý trước đó." };
+    }
+    if (status !== "approved" && status !== "rejected") return { error: "Trạng thái không hợp lệ." };
+
+    var reason = String((extra && extra.reason) || "").trim();
+    if (status === "rejected" && reason.length < 3) {
+      return { error: "Nhập lý do từ chối (ít nhất 3 ký tự)." };
+    }
+
+    var reviewer = currentUser();
+    var amount = amountOf(target.amount);
+    var patch = {
+      status: status,
+      reviewedAt: new Date().toISOString(),
+      reviewedBy: reviewer ? reviewer.name : "Quản trị",
+      reason: status === "rejected" ? reason : ""
+    };
+    var entry = null;
+
+    if (status === "approved") {
+      var before = balanceOf(userId).available;
+      if (target.type === "withdraw" && before < amount) {
+        return { error: "Số dư khả dụng không đủ: còn " + money(before) + ", cần " + money(amount) + "." };
+      }
+      var delta = target.type === "topup" ? amount : -amount;
+      entry = addLedgerEntry(userId, {
+        kind: target.type,
+        refId: target.id,
+        credit: target.type === "topup" ? amount : 0,
+        debit: target.type === "withdraw" ? amount : 0,
+        note: (target.type === "topup" ? "Nạp tiền" : "Rút tiền") +
+          (target.bank || target.method ? " · " + (target.bank || target.method) : "") +
+          " · " + target.id,
+        balanceBefore: before,
+        balanceAfter: before + delta
+      });
+      patch.ledgerId = entry.id;
+      patch.creditedAmount = target.type === "topup" ? amount : 0;
+    }
+
+    all[userId] = list.map(function (r) {
+      return r.id === requestId ? Object.assign({}, r, patch) : r;
+    });
+    write("requests", all);
+    return { request: Object.assign({}, target, patch), ledger: entry, balance: balanceOf(userId) };
+  }
+
   /* ---------------- thẻ rút tiền ---------------- */
   function cards() {
     var all = read("cards", {});
@@ -609,6 +821,10 @@
     changePassword: changePassword,
     loginLog: loginLog,
     clearLoginLog: clearLoginLog,
+    currentSession: currentSession,
+    deviceInfo: deviceInfo,
+    deviceNoticeSeen: deviceNoticeSeen,
+    dismissDeviceNotice: dismissDeviceNotice,
     secondAdminId: secondAdminId,
     setSecondAdmin: setSecondAdmin,
     isAdminAccount: isAdminAccount,
@@ -623,13 +839,16 @@
     accounts: accounts,
     customers: customers,
     allOrders: allOrders,
+    allRequests: allRequests,
     sales: saleList,
     findSale: findSale,
     grantSale: grantSale,
     updateSale: updateSale,
     setSaleCode: setSaleCode,
     ownerId: ownerId,
-    setOwner: setOwner,
+    claimOwner: claimOwner,
+    ownerSeed: ownerSeed,
+    isOwnerAccount: isOwnerAccount,
     nextSaleCode: nextSaleCode,
     createCustomer: createCustomer,
     addresses: addresses,
@@ -639,6 +858,11 @@
     setDefaultAddress: setDefaultAddress,
     requests: requests,
     addRequest: addRequest,
+    reviewRequest: reviewRequest,
+    balanceOf: balanceOf,
+    ledger: ledger,
+    addLedgerEntry: addLedgerEntry,
+    amountOf: amountOf,
     cards: cards,
     addCard: addCard
   };
