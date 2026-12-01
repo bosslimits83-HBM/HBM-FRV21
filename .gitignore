@@ -1,0 +1,15 @@
+# Rác hệ điều hành / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+*~
+
+# Log / tiến trình chạy thử trên máy
+*.log
+server.pid
+server.log
+
+# Cache python khi chạy tools/
+__pycache__/
+*.pyc
