@@ -12,9 +12,11 @@
     "Orders": "orders.html",
     "Help": "help.html",
     "My": "my.html",
+    "Customer Support": "help.html",
     "Shipping Address": "address.html",
-    "Top up": "topup.html",
-    "Withdrawal": "withdrawal.html",
+    /* nút Nạp tiền / Rút tiền mở khung chat chăm sóc khách hàng, soạn sẵn nội dung */
+    "Top up": "help.html?draft=topup",
+    "Withdrawal": "help.html?draft=withdraw",
     "Deposit and Withdrawal Records": "history.html",
     "Withdrawal Methods": "withdrawal-methods.html",
     "Security Center": "security.html",
@@ -31,7 +33,8 @@
 
   /* icon-only buttons label themselves with title/aria-label; inline arrows are stripped */
   function labelOf(el) {
-    var text = norm(el.textContent);
+    /* bản tiếng Việt giữ nhãn gốc trong data-en để điều hướng vẫn đúng */
+    var text = norm(el.getAttribute("data-en") || el.textContent);
     if (!text) text = norm(el.getAttribute("title") || el.getAttribute("aria-label") || "");
     if (ROUTES[text]) return text;
     var stripped = norm(text.replace(/^[^\p{L}\p{N}$]+/u, ""));
@@ -62,14 +65,24 @@
   function closeLang() {
     if (langMenu) { langMenu.remove(); langMenu = null; }
   }
+  function currentLang() {
+    try { return localStorage.getItem("f21.v1.lang") === "vi" ? "vi" : "en"; }
+    catch (err) { return "en"; }
+  }
+  function langRow(code, label) {
+    var active = currentLang() === code;
+    return '<button data-lang="' + code + '" class="w-full px-4 py-3 text-left transition-colors flex items-center justify-between ' +
+      (active ? "bg-amber-50 text-[#8a6a28]" : "hover:bg-gray-50 text-gray-700") + '">' +
+      '<span class="text-sm font-medium">' + label + "</span>" +
+      (active ? '<div class="w-2 h-2 bg-[#c9a961] rounded-full"></div>' : "") + "</button>";
+  }
   function openLang(host) {
     closeLang();
     langMenu = document.createElement("div");
     langMenu.innerHTML =
       '<div class="fixed inset-0 z-40" data-close="1"></div>' +
       '<div class="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden z-50">' +
-        '<button class="w-full px-4 py-3 text-left hover:bg-gray-50 transition-colors flex items-center justify-between bg-blue-50 text-blue-600">' +
-          '<span class="text-sm font-medium">English</span><div class="w-2 h-2 bg-blue-600 rounded-full"></div></button>' +
+        langRow("en", "English") + langRow("vi", "Tiếng Việt") +
       "</div>";
     if (getComputedStyle(host).position === "static") host.style.position = "relative";
     host.appendChild(langMenu);
@@ -178,8 +191,16 @@
     if (el.closest("[data-close]")) { closeLang(); return; }
 
     /* language dropdown */
-    if (norm(el.textContent) === "EN") { openLang(el.parentElement); return; }
-    if (norm(el.textContent) === "English") { closeLang(); toast("Language: English"); return; }
+    var pick = el.getAttribute && el.getAttribute("data-lang");
+    if (pick) {
+      try { localStorage.setItem("f21.v1.lang", pick === "vi" ? "vi" : "en"); } catch (err) {}
+      closeLang();
+      toast(pick === "vi" ? "Ngôn ngữ: Tiếng Việt" : "Language: English");
+      setTimeout(function () { location.reload(); }, 350);
+      return;
+    }
+    if (/^(EN|VI)$/.test(norm(el.textContent))) { openLang(el.parentElement); return; }
+    if (norm(el.textContent) === "English" || norm(el.textContent) === "Tiếng Việt") { closeLang(); return; }
 
     /* sub-page back arrow */
     if (el.tagName === "BUTTON" && el.querySelector("svg.lucide-arrow-left")) {

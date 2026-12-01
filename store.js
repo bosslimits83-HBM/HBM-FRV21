@@ -724,12 +724,71 @@
     { id: "SP-017", name: "Moncler Maya Down Jacket Black", brand: "Moncler", cat: "Áo", price: 1850.0, comm: 3.33, img: "assets/img/f21/products/p9.jpg", status: "active" },
     { id: "SP-018", name: "Cartier Love Bracelet 18k Yellow Gold", brand: "Cartier", cat: "Trang sức", price: 7350.0, comm: 13.23, img: "assets/img/f21/products/p10.jpg", status: "active" },
     { id: "SP-019", name: "Brunello Cucinelli Cashmere Overcoat Camel", brand: "Brunello Cucinelli", cat: "Áo", price: 4950.0, comm: 8.91, img: "assets/img/f21/products/p11.jpg", status: "active" },
-    { id: "SP-020", name: "Rimowa Original Cabin Aluminium", brand: "Rimowa", cat: "Vali", price: 2350.0, comm: 4.23, img: "assets/img/f21/products/p12.jpg", status: "active" }
+    { id: "SP-020", name: "Rimowa Original Cabin Aluminium", brand: "Rimowa", cat: "Vali", price: 2350.0, comm: 4.23, img: "assets/img/f21/products/p12.jpg", status: "active" },
+    { id: "SP-021", name: "Tag Heuer Carrera Chronograph Steel", brand: "Tag Heuer", cat: "Đồng hồ", price: 5450.0, comm: 9.81, img: "assets/img/f21/products/p13.jpg", status: "active" },
+    { id: "SP-022", name: "Saint Laurent Sac de Jour Calfskin Black", brand: "Saint Laurent", cat: "Túi xách", price: 2890.0, comm: 5.2, img: "assets/img/f21/products/p14.jpg", status: "active" },
+    { id: "SP-023", name: "Tiffany & Co. Soleste Diamond Ring", brand: "Tiffany & Co.", cat: "Trang sức", price: 4750.0, comm: 8.55, img: "assets/img/f21/products/p15.jpg", status: "active" },
+    { id: "SP-024", name: "Balmain Leather Biker Jacket Black", brand: "Balmain", cat: "Áo", price: 3690.0, comm: 6.64, img: "assets/img/f21/products/p16.jpg", status: "active" },
+    { id: "SP-025", name: "Christian Louboutin So Kate Pumps Nude", brand: "Christian Louboutin", cat: "Giày", price: 1290.0, comm: 2.32, img: "assets/img/f21/products/p17.jpg", status: "active" },
+    { id: "SP-026", name: "Vacheron Constantin Patrimony Steel", brand: "Vacheron Constantin", cat: "Đồng hồ", price: 9950.0, comm: 17.91, img: "assets/img/f21/products/p18.jpg", status: "active" }
   ];
+
+  /* Ghi nhớ những mã hàng trong bộ mặc định đã từng được đưa vào danh sách.
+     Nhờ vậy món admin đã xoá không bị thêm lại ở lần tải sau.
+     SEED_GEN là "thế hệ" của bộ mặc định hiện tại: món mới thêm vào DEFAULT_PRODUCTS
+     phải mang gen lớn hơn (gen: 2, 3...) thì mới được phát cho máy đã có dữ liệu.
+     Máy cũ chưa có sổ đánh dấu: chỉ ghi sổ, KHÔNG thêm gì — món nào đã bị xoá trước đó
+     thì coi như đã xoá, không hồi sinh. */
+  var DELIVERED_KEY = "products.deliveredIds";
+  var SEED_GEN_KEY = "products.seedGen";
+  var SEED_GEN = 1;
+
+  function deliveredIds() {
+    var list = read(DELIVERED_KEY, null);
+    return Array.isArray(list) ? list : null;
+  }
+
+  function seedGen() {
+    var gen = read(SEED_GEN_KEY, null);
+    return typeof gen === "number" ? gen : 0;
+  }
 
   function products() {
     var saved = read(PRODUCT_KEY, null);
-    if (Array.isArray(saved)) return saved;
+    var delivered = deliveredIds();
+    var seen = {};
+    (delivered || []).forEach(function (id) { seen[id] = true; });
+    var gen = seedGen();
+    /* máy cũ chưa có sổ đánh dấu: coi như đã phát tới thế hệ hiện tại, chỉ ghi sổ chứ không thêm lại món nào */
+    if (delivered === null) gen = SEED_GEN;
+
+    if (Array.isArray(saved)) {
+      /* danh sách đã lưu trước đó: chỉ bổ sung món thuộc thế hệ mới hơn mốc đã phát */
+      var have = {};
+      saved.forEach(function (p) { have[p.id] = true; });
+      var added = 0;
+      var changed = false;
+      DEFAULT_PRODUCTS.forEach(function (p) {
+        if (have[p.id]) {
+          if (!seen[p.id]) { seen[p.id] = true; changed = true; }
+          return;
+        }
+        if (seen[p.id]) return;               /* đã phát rồi mà nay không còn: admin đã xoá */
+        if ((p.gen || 1) <= gen) {
+          /* món có từ trước mốc này mà không còn trong danh sách: admin đã xoá — ghi sổ để không bao giờ thêm lại */
+          if (!seen[p.id]) { seen[p.id] = true; changed = true; }
+          return;
+        }
+        saved.push(Object.assign({}, p));
+        seen[p.id] = true;
+        added++;
+        changed = true;
+      });
+      if (added) write(PRODUCT_KEY, saved);
+      if (changed) write(DELIVERED_KEY, Object.keys(seen));
+      if (gen < SEED_GEN) write(SEED_GEN_KEY, SEED_GEN);
+      return saved;
+    }
 
     /* nhập danh sách admin đã lưu trước đây (khoá cũ) để không mất chỉnh sửa */
     var legacy = null;
@@ -738,6 +797,10 @@
       ? legacy
       : DEFAULT_PRODUCTS.map(function (p) { return Object.assign({}, p); });
     write(PRODUCT_KEY, seed);
+    /* toàn bộ mã mặc định nay đã có mặt: đánh dấu để xoá sau này không bị thêm lại */
+    DEFAULT_PRODUCTS.forEach(function (p) { seen[p.id] = true; });
+    write(DELIVERED_KEY, Object.keys(seen));
+    write(SEED_GEN_KEY, SEED_GEN);
     return seed;
   }
 

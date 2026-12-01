@@ -13,7 +13,10 @@
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function norm(el) { return (el && el.textContent || "").replace(/\s+/g, " ").trim(); }
   function byText(sel, label) {
-    return $$(sel).filter(function (el) { return norm(el) === label; })[0] || null;
+    return $$(sel).filter(function (el) {
+      /* trang tiếng Việt: đối chiếu nhãn gốc lưu trong data-en */
+      return norm(el) === label || norm(el.getAttribute("data-en") || "") === label;
+    })[0] || null;
   }
   function esc(str) {
     return String(str == null ? "" : str).replace(/[&<>"']/g, function (c) {
@@ -974,16 +977,37 @@
       if (added.some(function (m) { return m.from === "admin"; })) playSound();
     }, 3000);
 
-    /* vừa bấm nạp tiền ở trang Top Up → chat CSKH đã mở sẵn nội dung xác nhận */
+    /* trang Tôi: Nạp tiền / Rút tiền → chat mở sẵn câu soạn, khách chỉ cần bấm gửi */
     var qs = new URLSearchParams(location.search);
+    var vi = false;
+    try { vi = localStorage.getItem("f21.v1.lang") === "vi"; } catch (err) {}
+    var DRAFT = {
+      topup: {
+        vi: "Xin chào, tôi muốn nạp tiền vào tài khoản. Vui lòng gửi cho tôi thông tin chuyển khoản để nạp tiền.",
+        en: "Hi support, I would like to top up my account. Please send me the bank details so I can make the deposit."
+      },
+      withdraw: {
+        vi: "Xin chào, tôi muốn rút tiền từ tài khoản. Vui lòng hướng dẫn tôi các bước tiếp theo.",
+        en: "Hi support, I would like to withdraw funds from my account. Please tell me the next steps."
+      }
+    };
+    var kind = qs.get("draft");
+    var draft = DRAFT[kind] && DRAFT[kind][vi ? "vi" : "en"];
+    if (draft) {
+      input.value = draft;
+      sendBtn.disabled = false;
+    }
+
+    /* nạp tiền xong ở trang Top Up → gửi sẵn tin xác nhận */
     var topupId = qs.get("topup");
     if (topupId) {
-      var hello = "Hi support, I just submitted a top-up request " + topupId +
+      send("Hi support, I just submitted a top-up request " + topupId +
         (qs.get("amount") ? " for $" + (Number(qs.get("amount")) || 0).toLocaleString("en-US") : "") +
-        (qs.get("bank") ? " via " + qs.get("bank") : "") + ". Please confirm it for me.";
-      send(hello);
-      if (history.replaceState) history.replaceState(null, "", "help.html");
+        (qs.get("bank") ? " via " + qs.get("bank") : "") + ". Please confirm it for me.");
     }
+
+    /* đã dùng query xong → bỏ khỏi URL để F5 không điền lại / gửi trùng */
+    if ((draft || topupId) && history.replaceState) history.replaceState(null, "", "help.html");
   }
 
   /* ---------------- số dư thật trên mọi trang khách (Available / Frozen Balance) ---------------- */
