@@ -47,6 +47,218 @@
     return accounts().filter(function (a) { return a.phone === p; })[0] || null;
   }
 
+  /* ---------------- mật khẩu: băm PBKDF2-SHA256, KHÔNG lưu plaintext ----------------
+     Băm đồng bộ ngay trong trang để giữ nguyên luồng đăng nhập hiện có (không cần Promise).
+     Tài khoản chỉ lưu { passwordHash, passwordSalt, passwordIter }. */
+  var PBKDF2_ITER = 8000;
+  var SHA_K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+
+  function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+
+  function utf8Bytes(str) {
+    var out = [];
+    var s = String(str == null ? "" : str);
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c >= 0xd800 && c <= 0xdbff) {
+        var c2 = s.charCodeAt(++i) || 0;
+        var cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00);
+        out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+      } else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return new Uint8Array(out);
+  }
+
+  function sha256(bytes) {
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var len = bytes.length;
+    var total = (((len + 9 + 63) >> 6) << 6);
+    var msg = new Uint8Array(total);
+    msg.set(bytes);
+    msg[len] = 0x80;
+    var bits = len * 8;
+    var hi = Math.floor(bits / 4294967296);
+    var lo = bits >>> 0;
+    msg[total - 8] = (hi >>> 24) & 255; msg[total - 7] = (hi >>> 16) & 255;
+    msg[total - 6] = (hi >>> 8) & 255; msg[total - 5] = hi & 255;
+    msg[total - 4] = (lo >>> 24) & 255; msg[total - 3] = (lo >>> 16) & 255;
+    msg[total - 2] = (lo >>> 8) & 255; msg[total - 1] = lo & 255;
+
+    var w = new Int32Array(64);
+    for (var off = 0; off < total; off += 64) {
+      var i;
+      for (i = 0; i < 16; i++) {
+        w[i] = (msg[off + i * 4] << 24) | (msg[off + i * 4 + 1] << 16) |
+          (msg[off + i * 4 + 2] << 8) | msg[off + i * 4 + 3];
+      }
+      for (i = 16; i < 64; i++) {
+        var s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        var s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        var ch = (e & f) ^ (~e & g);
+        var t1 = (h + S1 + ch + SHA_K[i] + w[i]) | 0;
+        var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        var mj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + mj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0;
+        d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+
+    var out = new Uint8Array(32);
+    for (i = 0; i < 8; i++) {
+      out[i * 4] = (H[i] >>> 24) & 255; out[i * 4 + 1] = (H[i] >>> 16) & 255;
+      out[i * 4 + 2] = (H[i] >>> 8) & 255; out[i * 4 + 3] = H[i] & 255;
+    }
+    return out;
+  }
+
+  function hmacSha256(keyBytes, msgBytes) {
+    var block = 64;
+    var key = keyBytes.length > block ? sha256(keyBytes) : keyBytes;
+    var ipad = new Uint8Array(block), opad = new Uint8Array(block);
+    for (var i = 0; i < block; i++) {
+      var b = i < key.length ? key[i] : 0;
+      ipad[i] = b ^ 0x36; opad[i] = b ^ 0x5c;
+    }
+    var inner = new Uint8Array(block + msgBytes.length);
+    inner.set(ipad); inner.set(msgBytes, block);
+    var innerHash = sha256(inner);
+    var outer = new Uint8Array(block + 32);
+    outer.set(opad); outer.set(innerHash, block);
+    return sha256(outer);
+  }
+
+  function bytesToHex(bytes) {
+    var s = "";
+    for (var i = 0; i < bytes.length; i++) s += (bytes[i] < 16 ? "0" : "") + bytes[i].toString(16);
+    return s;
+  }
+
+  function hexToBytes(hex) {
+    var out = new Uint8Array(hex.length / 2);
+    for (var i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    return out;
+  }
+
+  /* PBKDF2-HMAC-SHA256, khoá dẫn xuất 32 byte → hex */
+  function pbkdf2Hex(password, saltHex, iterations) {
+    var pw = utf8Bytes(password);
+    var salt = hexToBytes(String(saltHex || ""));
+    var block = new Uint8Array(salt.length + 4);
+    block.set(salt);
+    block[salt.length + 3] = 1;  /* block index = 1 */
+    var u = hmacSha256(pw, block);
+    var out = u.slice();
+    var iter = Number(iterations) || PBKDF2_ITER;
+    for (var i = 1; i < iter; i++) {
+      u = hmacSha256(pw, u);
+      for (var j = 0; j < out.length; j++) out[j] ^= u[j];
+    }
+    return bytesToHex(out);
+  }
+
+  function randomSalt() {
+    var bytes = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    return bytesToHex(bytes);
+  }
+
+  function makePasswordRecord(password) {
+    var salt = randomSalt();
+    return {
+      passwordHash: pbkdf2Hex(String(password == null ? "" : password), salt, PBKDF2_ITER),
+      passwordSalt: salt,
+      passwordIter: PBKDF2_ITER,
+      passwordChangedAt: new Date().toISOString()
+    };
+  }
+
+  function verifyPassword(account, password) {
+    if (!account) return false;
+    var value = String(password == null ? "" : password);
+    if (account.passwordHash && account.passwordSalt) {
+      return pbkdf2Hex(value, account.passwordSalt, account.passwordIter) === account.passwordHash;
+    }
+    /* dữ liệu cũ lưu plaintext: chỉ dùng để nâng cấp một lần khi đăng nhập đúng */
+    return String(account.password || "") === value;
+  }
+
+  /* ghi bản đã băm và xoá mật khẩu plaintext khỏi tài khoản */
+  function upgradePasswordRecord(account, password) {
+    if (!account || !account.password) return;
+    write("accounts", accounts().map(function (a) {
+      if (a.id !== account.id) return a;
+      var copy = Object.assign({}, a, makePasswordRecord(password));
+      delete copy.password;
+      return copy;
+    }));
+  }
+
+  /* ---------------- chống dò mật khẩu ---------------- */
+  var ATTEMPT_KEY = "loginAttempts";
+  var MAX_ATTEMPTS = 5;
+  var ATTEMPT_WINDOW = 10 * 60 * 1000;  /* 5 lần sai trong 10 phút */
+  var LOCK_TIME = 10 * 60 * 1000;       /* khoá 10 phút */
+
+  function attemptMap() {
+    var m = read(ATTEMPT_KEY, {});
+    return m && typeof m === "object" ? m : {};
+  }
+
+  /* bị khoá chưa — trả về số phút còn lại */
+  function loginLock(phone) {
+    var rec = attemptMap()[digits(phone)];
+    if (!rec || !rec.until) return 0;
+    var left = rec.until - Date.now();
+    return left > 0 ? Math.ceil(left / 60000) : 0;
+  }
+
+  function noteLoginFailure(phone) {
+    var key = digits(phone);
+    var map = attemptMap();
+    var rec = map[key];
+    if (!rec || Date.now() - Number(rec.firstAt || 0) > ATTEMPT_WINDOW) {
+      rec = { count: 0, firstAt: Date.now(), until: 0 };
+    }
+    rec.count = (Number(rec.count) || 0) + 1;
+    var lockedNow = rec.count >= MAX_ATTEMPTS;
+    if (lockedNow) {
+      rec.until = Date.now() + LOCK_TIME;
+      rec.count = 0;
+      rec.firstAt = Date.now();
+    }
+    map[key] = rec;
+    write(ATTEMPT_KEY, map);
+    return lockedNow ? 0 : Math.max(0, MAX_ATTEMPTS - rec.count);
+  }
+
+  function clearLoginFailures(phone) {
+    var key = digits(phone);
+    var map = attemptMap();
+    if (!map[key]) return;
+    delete map[key];
+    write(ATTEMPT_KEY, map);
+  }
+
   function register(name, phone, password, refCode) {
     var p = digits(phone);
     if (name.trim().length < 2) return { error: "Please enter your full name." };
@@ -63,17 +275,16 @@
     }
 
     var list = accounts();
-    var account = {
+    var account = Object.assign({
       id: uid("U"),
       name: name.trim(),
       phone: p,
-      password: password,
       role: "customer",
       refBy: referrer ? referrer.code : null,
       refByStaff: referrer ? referrer.name : "",
       refAt: referrer ? new Date().toISOString() : null,
       createdAt: new Date().toISOString()
-    };
+    }, makePasswordRecord(password));
     list.push(account);
     write("accounts", list);
     write("session", { userId: account.id, at: Date.now() });
@@ -82,13 +293,31 @@
   }
 
   function login(phone, password) {
-    var account = findAccount(phone);
-    if (!account) return { error: "No account found for this phone number." };
-    if (account.password !== password) return { error: "Incorrect password." };
+    var p = digits(phone);
+    var account = findAccount(p);
+    var locked = loginLock(p);
+    if (locked) {
+      return { error: "Too many failed attempts. Try again in " + locked + " minutes.", locked: true };
+    }
+    if (!account) {
+      noteLoginFailure(p);
+      return { error: "No account found for this phone number." };
+    }
+    if (!verifyPassword(account, password)) {
+      var left = noteLoginFailure(p);
+      return {
+        error: left > 0
+          ? "Incorrect password. " + left + " attempt" + (left === 1 ? "" : "s") + " left."
+          : "Too many failed attempts. Try again in 10 minutes.",
+        locked: left === 0
+      };
+    }
     if (account.frozen) return { error: "This account is temporarily locked. Please contact support." };
+    clearLoginFailures(p);
+    upgradePasswordRecord(account, password);  /* dữ liệu cũ plaintext → băm một lần */
     write("session", { userId: account.id, at: Date.now() });
-    recordLogin(account, "login");
-    return { user: account };
+    recordLogin(findAccount(p) || account, "login");
+    return { user: findAccount(p) || account };
   }
 
   /* ---------------- tên thiết bị (KHÔNG tạo mã định danh thiết bị) ----------------
@@ -179,15 +408,22 @@
   function changePassword(current, next) {
     var user = currentUser();
     if (!user) return { error: "Bạn chưa đăng nhập." };
-    if (String(user.password || "") !== String(current == null ? "" : current)) {
+    var locked = loginLock(user.phone);
+    if (locked) return { error: "Quá nhiều lần nhập sai. Thử lại sau " + locked + " phút." };
+    if (!verifyPassword(user, current)) {
+      noteLoginFailure(user.phone);
       return { error: "Mật khẩu hiện tại không đúng." };
     }
     if (!next || String(next).length < 6) return { error: "Mật khẩu mới phải từ 6 ký tự." };
     if (String(next) === String(current)) return { error: "Mật khẩu mới phải khác mật khẩu hiện tại." };
-    var at = new Date().toISOString();
+    var record = makePasswordRecord(next);
     write("accounts", accounts().map(function (a) {
-      return a.id === user.id ? Object.assign({}, a, { password: String(next), passwordChangedAt: at }) : a;
+      if (a.id !== user.id) return a;
+      var copy = Object.assign({}, a, record);
+      delete copy.password;
+      return copy;
     }));
+    clearLoginFailures(user.phone);
     return { ok: true };
   }
 
@@ -196,7 +432,10 @@
     if (!account) return { error: "No account found for this phone number." };
     if (!password || password.length < 6) return { error: "Password must be at least 6 characters." };
     var list = accounts().map(function (a) {
-      return a.id === account.id ? Object.assign({}, a, { password: password }) : a;
+      if (a.id !== account.id) return a;
+      var copy = Object.assign({}, a, makePasswordRecord(password));
+      delete copy.password;
+      return copy;
     });
     write("accounts", list);
     return { user: account };
@@ -264,16 +503,15 @@
 
     var code = nextSaleCode();
     var createdAt = new Date().toISOString();
-    var account = {
+    var account = Object.assign({
       id: uid("U"),
       name: name,
       phone: p,
-      password: password,
       role: "sale",
       refCode: code,
       refBy: null,
       createdAt: createdAt
-    };
+    }, makePasswordRecord(password));
 
     var list = accounts();
     list.push(account);
@@ -351,11 +589,11 @@
   }
 
   /* ---------------- admin tổng: DUY NHẤT, ghi một lần và không đổi ----------------
-     TÀI KHOẢN ĐỊNH TRƯỚC: quyền admin tổng chỉ trao cho đúng tài khoản có cặp số điện thoại
-     + mật khẩu khai báo dưới đây. Máy/trình duyệt mới KHÔNG còn tự trao quyền cho người mở
-     admin.html đầu tiên; người đó phải đăng nhập đúng tài khoản này.
-     ➜ Triển khai sang máy khác: sửa OWNER_ACCOUNT thành tài khoản admin của bạn rồi tải lại trang. */
-  var OWNER_ACCOUNT = { phone: "0900000001", password: "123456" };
+     KHÔNG có cặp số điện thoại/mật khẩu mặc định nào trong mã nguồn công khai.
+     Tài khoản admin tổng khai báo trong tệp cấu hình cục bộ `owner.config.js` (không đưa lên repo):
+         window.F21_OWNER = { phone: "09xxxxxxxx" };
+     Người giữ quyền đăng nhập đúng tài khoản có số điện thoại đó (mật khẩu của chính tài khoản,
+     đã băm) rồi mở bảng quản trị một lần — trình duyệt đó ghi nhớ ownerId. */
   var OWNER_KEY = "ownerId";
 
   function ownerId() {
@@ -363,27 +601,32 @@
   }
 
   function ownerSeed() {
-    return { phone: digits(OWNER_ACCOUNT.phone), password: String(OWNER_ACCOUNT.password) };
+    var config = window.F21_OWNER && typeof window.F21_OWNER === "object" ? window.F21_OWNER : null;
+    var phone = config ? digits(config.phone) : "";
+    return { phone: phone, configured: !!phone };
   }
 
-  /* tài khoản này có đúng là tài khoản admin tổng định trước không */
+  /* tài khoản này có đúng là tài khoản admin tổng đã cấu hình không */
   function isOwnerAccount(account) {
     var seed = ownerSeed();
-    return !!(account && account.phone === seed.phone &&
-      String(account.password || "") === seed.password);
+    return !!(account && seed.configured && account.phone === seed.phone);
   }
 
   /* nhận quyền admin tổng cho tài khoản đang đăng nhập, chỉ khi:
      · chưa ai giữ quyền (hoặc tài khoản giữ quyền đã bị xoá), và
-     · tài khoản đang đăng nhập đúng người định trước ở OWNER_ACCOUNT. */
+     · tài khoản đang đăng nhập đúng số điện thoại đã cấu hình trong owner.config.js. */
   function claimOwner() {
     var current = ownerId();
     var holder = current ? accounts().filter(function (a) { return a.id === current; })[0] : null;
     if (holder) return { id: current, existed: true };
 
+    if (!ownerSeed().configured) {
+      return { error: "Chưa cấu hình admin tổng: tạo tệp owner.config.js với window.F21_OWNER = { phone: \"09…\" }." };
+    }
+
     var user = currentUser();
     if (!user) return { error: "Chưa đăng nhập." };
-    if (!isOwnerAccount(user)) return { error: "Tài khoản này không phải admin tổng định trước." };
+    if (!isOwnerAccount(user)) return { error: "Tài khoản này không phải admin tổng đã cấu hình." };
 
     write(OWNER_KEY, user.id);
     write("accounts", accounts().map(function (a) {
@@ -518,17 +761,16 @@
     if (password && password.length < 6) return { error: "Mật khẩu phải từ 6 ký tự." };
     if (findAccount(p)) return { error: "Số điện thoại này đã có tài khoản." };
 
-    var account = {
+    var account = Object.assign({
       id: uid("U"),
       name: name,
       phone: p,
-      password: password || "123456",
       role: "customer",
       refBy: referrer ? referrer.code : null,
       refByStaff: referrer ? referrer.name : "",
       refAt: referrer ? new Date().toISOString() : null,
       createdAt: new Date().toISOString()
-    };
+    }, makePasswordRecord(password || "123456"));
     var list = accounts();
     list.push(account);
     write("accounts", list);
@@ -667,10 +909,19 @@
   function addRequest(type, data) {
     var all = read("requests", {});
     var list = all[ownerKey()] || [];
+    /* mã yêu cầu phải duy nhất: hai yêu cầu tạo cùng một giây không được trùng mã,
+       vì sổ cái chống ghi trùng theo mã yêu cầu (refId). */
+    var prefix = type === "topup" ? "NP-" : type === "withdraw" ? "RT-" : "OD-";
+    var taken = {};
+    list.forEach(function (r) { taken[r.id] = true; });
+    var base = String(Date.now()).slice(-5);
+    var newId = prefix + base;
+    while (taken[newId]) newId = prefix + base + Math.floor(Math.random() * 90 + 10);
     var record = Object.assign({
-      id: (type === "topup" ? "NP-" : type === "withdraw" ? "RT-" : "OD-") + String(Date.now()).slice(-5),
+      id: newId,
       type: type,
       status: "pending",
+      version: 0,
       createdAt: new Date().toISOString()
     }, data);
     list.unshift(record);
@@ -705,6 +956,12 @@
   function addLedgerEntry(userId, entry) {
     var all = ledgerAll();
     var list = Array.isArray(all[userId]) ? all[userId] : [];
+    /* chốt chặn cuối: một yêu cầu chỉ được sinh ĐÚNG MỘT dòng sổ cái.
+       Nếu đã có dòng cùng refId (do tab khác vừa ghi) thì trả lại dòng cũ, không cộng lần hai. */
+    if (entry && entry.refId) {
+      var existing = list.filter(function (e) { return e && e.refId === entry.refId; })[0];
+      if (existing) return existing;
+    }
     var record = Object.assign({
       id: uid("GD"),
       at: new Date().toISOString()
@@ -743,9 +1000,25 @@
       return { error: "Chỉ duyệt được yêu cầu nạp hoặc rút." };
     }
     if ((target.status || "pending") !== "pending") {
-      return { error: "Yêu cầu " + target.id + " đã được xử lý trước đó." };
+      return {
+        error: "Yêu cầu " + target.id + " đã " + (target.status === "approved" ? "được duyệt" : "bị từ chối") +
+          (target.reviewedBy ? " bởi " + target.reviewedBy : "") +
+          (target.reviewedAt ? " lúc " + new Date(target.reviewedAt).toLocaleString("vi-VN") : "") +
+          " — không ghi thêm sổ cái.",
+        stale: true
+      };
     }
     if (status !== "approved" && status !== "rejected") return { error: "Trạng thái không hợp lệ." };
+
+    /* kiểm tra phiên bản: admin khác vừa đổi yêu cầu này trong lúc hộp xác nhận đang mở */
+    var expected = extra && extra.expectedVersion;
+    var currentVersion = Number(target.version) || 0;
+    if (expected != null && Number(expected) !== currentVersion) {
+      return {
+        error: "Yêu cầu " + target.id + " vừa thay đổi (bản " + currentVersion + ") — chưa ghi gì, hãy tải lại rồi duyệt lại.",
+        stale: true
+      };
+    }
 
     var reason = String((extra && extra.reason) || "").trim();
     if (status === "rejected" && reason.length < 3) {
@@ -756,6 +1029,7 @@
     var amount = amountOf(target.amount);
     var patch = {
       status: status,
+      version: currentVersion + 1,
       reviewedAt: new Date().toISOString(),
       reviewedBy: reviewer ? reviewer.name : "Quản trị",
       reason: status === "rejected" ? reason : ""
@@ -843,7 +1117,8 @@
         messages: list,
         count: list.length,
         lastAt: Number(last.at) || 0,
-        lastText: last.text || (last.image ? "[ảnh]" : ""),
+        lastText: last.text || (last.kind === "file" ? "[tài liệu] " + (last.name || "")
+          : (last.image || last.kind === "image") ? "[ảnh]" : ""),
         lastFrom: last.from || "",
         unread: unread
       };
@@ -864,18 +1139,33 @@
     return allChats().filter(function (c) { return c.unread > 0; }).length;
   }
 
-  /* admin trả lời khách: ghi vào đúng hội thoại của khách để trang Help hiện ra */
-  function sendAgentMessage(userId, text) {
+  /* admin trả lời khách: ghi vào đúng hội thoại của khách để trang Help hiện ra.
+     Gửi kèm tệp: attachment = { kind: "image" | "file", name, size, type, data (dataURL) } */
+  var ATTACH_MAX = 900 * 1024;
+
+  function sendAgentMessage(userId, text, attachment) {
     var value = String(text == null ? "" : text).trim();
     if (!userId) return { error: "Chưa chọn hội thoại." };
-    if (!value) return { error: "Nhập nội dung trả lời." };
+    var att = attachment && attachment.data ? attachment : null;
+    if (att && Number(att.size) > ATTACH_MAX) return { error: "Tệp vượt quá 900 KB." };
+    if (!value && !att) return { error: "Nhập nội dung trả lời hoặc chọn tệp." };
     var all = read("chats", {});
     var list = Array.isArray(all[userId]) ? all[userId] : [];
     var me = currentUser();
-    var msg = { from: "admin", text: value, at: Date.now(), by: me ? me.name : "CSKH" };
+    var msg = { from: "admin", at: Date.now(), by: me ? me.name : "CSKH" };
+    if (value) msg.text = value;
+    if (att) {
+      msg.kind = att.kind === "image" ? "image" : "file";
+      msg.name = String(att.name || "tệp đính kèm");
+      msg.size = Number(att.size) || 0;
+      msg.type = String(att.type || "");
+      msg.data = att.data;
+    }
     list.push(msg);
     all[userId] = list.slice(-200);
-    write("chats", all);
+    if (!write("chats", all)) {
+      return { error: "Không lưu được tệp — bộ nhớ trình duyệt đã đầy. Chọn tệp nhỏ hơn hoặc dọn dữ liệu cũ." };
+    }
     markChatSeen(userId);
     return { message: msg };
   }

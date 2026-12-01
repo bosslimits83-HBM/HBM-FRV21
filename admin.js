@@ -17,7 +17,7 @@
      tài khoản khác chỉ thấy thông báo chặn. */
   if (me && !F.ownerId()) {
     var claim = F.claimOwner ? F.claimOwner() : { error: "Thiếu hàm claimOwner." };
-    if (claim.error) { showOwnerGate(); return; }
+    if (claim.error) { showOwnerGate(claim.error); return; }
   }
 
   /* CHỈ ĐÚNG 2 tài khoản vào được bảng quản trị: admin tổng (cố định) và admin phụ do admin tổng
@@ -66,9 +66,14 @@
   }
 
   /* chặn khi máy này chưa có admin tổng và tài khoản đang đăng nhập không phải người định trước */
-  function showOwnerGate() {
-    var seed = F.ownerSeed ? F.ownerSeed() : { phone: "" };
+  function showOwnerGate(reason) {
+    var seed = F.ownerSeed ? F.ownerSeed() : { phone: "", configured: false };
     var who = me ? me.name + " · " + me.phone : "chưa đăng nhập";
+    var ownerLine = seed.configured
+      ? 'số điện thoại <b>' + seed.phone + '</b>'
+      : '<b>chưa cấu hình</b> — tạo tệp <code>owner.config.js</code> với ' +
+        '<code>window.F21_OWNER = { phone: "09…" }</code>';
+    var reasonLine = reason ? '<div class="gate__who">' + reason + '</div>' : "";
     var gate = document.createElement("div");
     gate.className = "gate";
     gate.innerHTML =
@@ -76,14 +81,15 @@
         '<div class="gate__eyebrow">Forever 21 · Bảng quản trị</div>' +
         '<h1 class="gate__title">Trang quản trị chưa được khởi tạo</h1>' +
         '<p class="gate__text">Máy này chưa có admin tổng. Quyền admin tổng chỉ trao cho ' +
-          '<b>tài khoản định trước</b> — số điện thoại <b>' + (seed.phone || "—") + '</b>.</p>' +
+          '<b>tài khoản định trước</b> — ' + ownerLine + '.</p>' +
+        reasonLine +
         '<div class="gate__who">Đang đăng nhập: <b>' + who + '</b> — không đúng tài khoản định trước.</div>' +
         '<div class="gate__actions">' +
           '<a class="gate__btn" href="login.html?next=admin.html">Đăng nhập tài khoản định trước</a>' +
           '<a class="gate__btn gate__btn--ghost" href="my.html">Về trang của tôi</a>' +
         '</div>' +
-        '<p class="gate__hint">Máy mới: đăng ký/đăng nhập đúng số điện thoại trên với mật khẩu khóa khởi tạo, ' +
-          'rồi mở lại trang này. Đổi người giữ quyền: sửa <code>OWNER_ACCOUNT</code> trong <code>store.js</code>.</p>' +
+        '<p class="gate__hint">Máy mới: đăng nhập đúng tài khoản có số điện thoại trên rồi mở lại trang này. ' +
+          'Số điện thoại admin tổng không còn nằm trong mã nguồn — xem <code>owner.config.js</code>.</p>' +
       '</div>';
     var shell = document.querySelector(".shell");
     if (shell) shell.style.display = "none"; /* ẩn bảng quản trị phía sau lớp chặn */
@@ -427,12 +433,17 @@
   }
 
   /* duyệt / từ chối thật: ghi trạng thái vào yêu cầu của khách + một dòng sổ cái khi duyệt */
-  function reviewIds(ids, status, reason) {
+  /* duyệt/từ chối: truyền kèm phiên bản đã đọc lúc mở hộp xác nhận để phát hiện
+     admin khác vừa xử lý cùng yêu cầu; mỗi yêu cầu chỉ ghi được một lần */
+  function reviewIds(ids, status, reason, versions) {
     var done = 0, firstError = "";
     ids.forEach(function (id) {
       var row = requestIndex[id];
       if (!row) return;
-      var result = F.reviewRequest(row.userId, id, status, { reason: reason });
+      var result = F.reviewRequest(row.userId, id, status, {
+        reason: reason,
+        expectedVersion: versions && versions[id] != null ? versions[id] : undefined
+      });
       if (result && result.error) { if (!firstError) firstError = result.error; return; }
       done++;
     });
@@ -440,10 +451,15 @@
     renderTopup();
     renderWithdraw();
     renderDashboard();
-    if (done) {
+    if (done && !firstError) {
       adminToast(status === "approved"
         ? "Đã duyệt " + done + " yêu cầu và cập nhật số dư khách."
         : "Đã từ chối " + done + " yêu cầu.");
+      return;
+    }
+    if (done) {
+      adminToast("Đã xử lý " + done + "/" + ids.length + " yêu cầu. " + firstError);
+      return;
     }
     if (firstError) adminToast(firstError);
   }
@@ -532,7 +548,10 @@
         impact.warning,
       okLabel: ui.ok + " " + money2(total),
       onSubmit: function () {
-        reviewIds(pending.map(function (r) { return r.id; }), "approved");
+        /* gửi kèm đúng phiên bản đã hiển thị trong hộp xác nhận */
+        var versions = {};
+        pending.forEach(function (r) { versions[r.id] = Number(r.version) || 0; });
+        reviewIds(pending.map(function (r) { return r.id; }), "approved", null, versions);
       }
     });
   }
@@ -649,6 +668,28 @@
     renderInboxThread(chats.filter(function (c) { return c.userId === inboxUser; })[0] || null);
   }
 
+  function fileSizeLabel(bytes) {
+    var n = Number(bytes) || 0;
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return Math.max(1, Math.round(n / 1024)) + " KB";
+    return (n / 1048576).toFixed(1) + " MB";
+  }
+
+  /* nội dung một tin trong hộp thư: ảnh, tài liệu (bấm để tải) và chữ kèm theo */
+  function inboxMessageBody(m) {
+    var html = "";
+    var pic = m.image || (m.kind === "image" ? m.data : "");
+    if (pic) {
+      html += '<img class="inbox__img" src="' + pic + '" alt="' + escAttr(m.name || "Ảnh") + '">';
+    } else if (m.kind === "file" && m.data) {
+      html += '<a class="inbox__file" href="' + m.data + '" download="' + escAttr(m.name || "tệp") + '">' +
+        "<span>📄 " + escAttr(m.name || "tệp") + "</span>" +
+        '<span class="inbox__file-size">' + fileSizeLabel(m.size) + "</span></a>";
+    }
+    if (m.text) html += "<span>" + escAttr(m.text) + "</span>";
+    return html || '<span class="inbox__file-size">(không có nội dung)</span>';
+  }
+
   function renderInboxThread(chat) {
     var head = document.getElementById("inboxHead");
     var box = document.getElementById("inboxMessages");
@@ -672,11 +713,7 @@
         ? "CSKH · " + agentName
         : (m.from === "bot" ? "Bot tự động" : "Khách");
       return '<div class="inbox__msg' + (fromAdmin ? " inbox__msg--mine" : "") + '">' +
-        '<div class="inbox__bubble">' +
-          (m.image
-            ? '<img class="inbox__img" src="' + m.image + '" alt="Ảnh khách gửi">' +
-              (m.text ? '<span>' + escAttr(m.text) + "</span>" : "")
-            : escAttr(m.text || "")) + "</div>" +
+        '<div class="inbox__bubble">' + inboxMessageBody(m) + "</div>" +
         '<span class="inbox__stamp">' + who + " · " + shortTime(m.at) + "</span></div>";
     }).join("");
     box.scrollTop = box.scrollHeight;
@@ -689,8 +726,75 @@
       var btn = e.target.closest("[data-user]");
       if (!btn) return;
       inboxUser = btn.getAttribute("data-user");
+      inboxPendingFile = null;
       if (F.markChatSeen) F.markChatSeen(inboxUser);
+      paintPendingFile();
       renderInbox();
+    });
+  }
+
+  /* ---------- gửi ảnh / tài liệu trong hội thoại ---------- */
+  var inboxPendingFile = null;
+
+  function paintPendingFile() {
+    var box = document.getElementById("inboxPending");
+    if (!box) return;
+    box.hidden = !inboxPendingFile;
+    if (!inboxPendingFile) { box.innerHTML = ""; return; }
+    box.innerHTML = '<span class="inbox__chip">' +
+      (inboxPendingFile.kind === "image"
+        ? '<img class="inbox__chip-img" src="' + inboxPendingFile.data + '" alt="">'
+        : '<span>📄</span>') +
+      '<span class="inbox__chip-name">' + escAttr(inboxPendingFile.name) + "</span>" +
+      '<span class="inbox__chip-size">' + fileSizeLabel(inboxPendingFile.size) + "</span>" +
+      '<button class="inbox__chip-x" type="button" id="inboxPendingX" aria-label="Bỏ tệp">×</button></span>';
+    var x = document.getElementById("inboxPendingX");
+    if (x) x.addEventListener("click", function () { inboxPendingFile = null; paintPendingFile(); });
+  }
+
+  /* ảnh: thu nhỏ còn tối đa 1200px và nén JPEG để vừa bộ nhớ localStorage */
+  function prepareAttachment(file) {
+    var reader = new FileReader();
+    if (!/^image\//.test(file.type || "")) {
+      reader.onload = function () {
+        inboxPendingFile = { kind: "file", name: file.name, size: file.size, type: file.type || "", data: reader.result };
+        paintPendingFile();
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+    var img = new Image();
+    reader.onload = function () {
+      img.onload = function () {
+        var scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+        var canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale) || 1;
+        canvas.height = Math.round(img.height * scale) || 1;
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        var data = canvas.toDataURL("image/jpeg", 0.8);
+        inboxPendingFile = { kind: "image", name: file.name, size: Math.round(data.length * 0.75), type: "image/jpeg", data: data };
+        paintPendingFile();
+      };
+      img.onerror = function () {
+        inboxPendingFile = { kind: "image", name: file.name, size: file.size, type: file.type, data: reader.result };
+        paintPendingFile();
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  var inboxAttachBtn = document.getElementById("inboxAttach");
+  var inboxFileInput = document.getElementById("inboxFile");
+  if (inboxAttachBtn && inboxFileInput) {
+    inboxAttachBtn.addEventListener("click", function () { inboxFileInput.click(); });
+    inboxFileInput.addEventListener("change", function () {
+      var file = inboxFileInput.files && inboxFileInput.files[0];
+      inboxFileInput.value = "";
+      if (!file) return;
+      if (READ_ONLY) { adminToast("Bạn đang ở chế độ chỉ xem — không thể gửi tệp."); return; }
+      if (file.size > 900 * 1024) { adminToast("Tệp vượt quá 900 KB — chọn tệp nhỏ hơn."); return; }
+      prepareAttachment(file);
     });
   }
 
@@ -701,11 +805,14 @@
       if (READ_ONLY) { adminToast("Bạn đang ở chế độ chỉ xem — không thể trả lời."); return; }
       var input = document.getElementById("inboxInput");
       if (!input || !inboxUser) return;
-      var result = F.sendAgentMessage(inboxUser, input.value);
+      var att = inboxPendingFile;
+      var result = F.sendAgentMessage(inboxUser, input.value, att);
       if (result && result.error) { adminToast(result.error); return; }
       input.value = "";
+      inboxPendingFile = null;
+      paintPendingFile();
       renderInbox();
-      adminToast("Đã gửi trả lời tới khách.");
+      adminToast(att ? "Đã gửi tệp \"" + att.name + "\" tới khách." : "Đã gửi trả lời tới khách.");
     });
   }
 
@@ -1016,12 +1123,15 @@
     modalEl.querySelector(".amodal__body").innerHTML = opts.bodyHtml;
     var ok = modalEl.querySelector(".amodal__ok");
     ok.textContent = opts.okLabel || "Lưu";
+    ok.disabled = false;
     ok.onclick = function () {
+      if (ok.disabled) return;  /* khoá ngay sau lần bấm đầu: không gửi hai lần */
+      ok.disabled = true;
       var vals = {};
       Array.prototype.forEach.call(modalEl.querySelectorAll("[data-field]"), function (f) {
         vals[f.getAttribute("data-field")] = f.value.trim();
       });
-      if (opts.onSubmit && opts.onSubmit(vals) === false) return;
+      if (opts.onSubmit && opts.onSubmit(vals) === false) { ok.disabled = false; return; }
       closeModal();
     };
     modalEl.classList.add("is-open");
@@ -1961,6 +2071,14 @@
   renderInbox();
   renderProducts();
   applyPermissions();
+
+  /* admin khác vừa duyệt trên tab/máy khác → cập nhật bảng để không duyệt lại yêu cầu đã xử lý */
+  window.addEventListener("storage", function (e) {
+    if (e.key && e.key.indexOf("f21.v1.requests") !== 0) return;
+    renderTopup();
+    renderWithdraw();
+    renderDashboard();
+  });
 
   var initial = (location.hash || "").replace("#", "");
   setTab(TITLES[initial] ? initial : "dashboard");

@@ -927,3 +927,17 @@ body.is-readonly #addMember { display: none; }
 body.is-readonly #tab-withdraw .h-group__spacer ~ .toolbar .btn:last-child { display: none; }
 .perm-hint { margin: 8px 0 0; font-size: 12px; color: var(--muted, #6b6b76); }
 .perm-hint:empty { display: none; }
+
+/* ---------- gửi ảnh / tài liệu trong hộp thư ---------- */
+.inbox__compose { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.inbox__pending { display: flex; }
+.inbox__pending[hidden] { display: none; }
+.inbox__chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ivory); font-size: 12px; }
+.inbox__chip-img { width: 30px; height: 30px; object-fit: cover; border-radius: 6px; }
+.inbox__chip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox__chip-size { color: var(--muted); }
+.inbox__chip-x { border: 0; background: none; cursor: pointer; font-size: 15px; line-height: 1; color: var(--muted); padding: 0 2px; }
+.inbox__clip { padding: 9px 12px; line-height: 1; font-size: 14px; }
+.inbox__file { display: inline-flex; flex-direction: column; gap: 2px; text-decoration: underline; }
+.inbox__file-size { font-size: 11px; opacity: .7; }
+.inbox__reply { align-items: flex-end; }

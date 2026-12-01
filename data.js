@@ -490,11 +490,12 @@
       e.stopPropagation();
       var account = F.currentUser();
       if (!account) { toast("Sign in to change your password."); return; }
-      if (current.value !== account.password) { toast("Current password is incorrect."); current.focus(); return; }
       if (!next.value || next.value.length < 6) { toast("New password must be at least 6 characters."); next.focus(); return; }
       if (confirm && confirm.value !== next.value) { toast("New passwords do not match."); confirm.focus(); return; }
 
-      F.setPassword(account.phone, next.value);
+      /* store tự kiểm tra mật khẩu cũ bằng hash và chặn dò mật khẩu */
+      var changed = F.changePassword(current.value, next.value);
+      if (changed && changed.error) { toast(changed.error); current.focus(); return; }
       current.value = "";
       next.value = "";
       if (confirm) confirm.value = "";
@@ -748,11 +749,29 @@
       return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
     }
 
+    function sizeLabel(bytes) {
+      var n = Number(bytes) || 0;
+      if (n < 1024) return n + " B";
+      if (n < 1048576) return Math.max(1, Math.round(n / 1024)) + " KB";
+      return (n / 1048576).toFixed(1) + " MB";
+    }
+
     function bubble(msg) {
       var mine = msg.from === "user";
-      var body = msg.image
-        ? '<img src="' + msg.image + '" alt="attachment" class="max-w-full rounded-2xl">'
-        : '<p class="text-sm leading-relaxed whitespace-pre-line">' + esc(msg.text) + "</p>";
+      var body;
+      var pic = msg.image || (msg.kind === "image" ? msg.data : "");
+      if (pic) {
+        body = '<img src="' + pic + '" alt="attachment" class="max-w-full rounded-2xl">';
+      } else if (msg.kind === "file" && msg.data) {
+        body = '<a href="' + msg.data + '" download="' + esc(msg.name || "attachment") + '" class="flex flex-col gap-0.5 text-sm underline">' +
+          "<span>📄 " + esc(msg.name || "attachment") + "</span>" +
+          '<span class="text-xs opacity-70">' + sizeLabel(msg.size) + "</span></a>";
+      } else {
+        body = '<p class="text-sm leading-relaxed whitespace-pre-line">' + esc(msg.text) + "</p>";
+      }
+      if (msg.text && (pic || msg.kind === "file")) {
+        body += '<p class="text-sm leading-relaxed whitespace-pre-line mt-2">' + esc(msg.text) + "</p>";
+      }
       return '<div class="flex ' + (mine ? "justify-end flex-row-reverse" : "justify-start") + ' items-end gap-2">' +
         '<div class="w-8 h-8 rounded-full flex items-center justify-center shadow-lg mb-1 ' +
           (mine ? "bg-gray-900 text-white" : "bg-gradient-to-br from-purple-400 to-blue-500 text-white") + '">' +

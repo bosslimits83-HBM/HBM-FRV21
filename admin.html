@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#c9a961">
 <title>Quản trị | Forever 21</title>
-<link rel="stylesheet" href="admin.css?v=24">
+<link rel="stylesheet" href="admin.css?v=26">
 </head>
 <body>
 <div class="shell">
@@ -323,8 +323,13 @@
             <div class="inbox__thread-head" id="inboxHead"><b>Chọn một hội thoại bên trái</b></div>
             <div class="inbox__messages" id="inboxMessages"></div>
             <form class="inbox__reply" id="inboxForm" hidden autocomplete="off">
-              <input type="text" id="inboxInput" placeholder="Trả lời khách với tư cách CSKH…" maxlength="600" aria-label="Nội dung trả lời">
-              <button class="btn" type="submit">Gửi</button>
+              <div class="inbox__compose">
+                <div class="inbox__pending" id="inboxPending" hidden></div>
+                <input type="text" id="inboxInput" placeholder="Trả lời khách hoặc gửi ảnh, tài liệu…" maxlength="600" aria-label="Nội dung trả lời">
+                <input type="file" id="inboxFile" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.zip" hidden>
+                <button class="btn btn--ghost inbox__clip" type="button" id="inboxAttach" title="Gửi ảnh hoặc tài liệu (tối đa 900 KB)" aria-label="Chọn tệp">📎</button>
+              </div>
+              <button class="btn" type="submit" id="inboxSend">Gửi</button>
             </form>
           </div>
         </div>
@@ -557,7 +562,8 @@
   </div>
 </div>
 
-<script src="store.js?v=20"></script>
-<script src="admin.js?v=37"></script>
+<script src="owner.config.js"></script>
+<script src="store.js?v=24"></script>
+<script src="admin.js?v=43"></script>
 </body>
 </html>

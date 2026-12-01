@@ -13,3 +13,6 @@ server.log
 # Cache python khi chạy tools/
 __pycache__/
 *.pyc
+
+# cấu hình admin tổng của từng máy (không đẩy lên repo)
+owner.config.js
