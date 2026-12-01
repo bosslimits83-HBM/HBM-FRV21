@@ -1170,6 +1170,19 @@
     return { message: msg };
   }
 
+  /* "Trả lời tự động" do admin đặt trong Cài đặt hệ thống (khoá f21admin.v1) */
+  var AUTO_REPLY_FALLBACK = "Hello! 👋 Welcome to Forever 21 Support. How can we help you today?";
+  function autoReply() {
+    var on = true, text = "";
+    try {
+      var raw = localStorage.getItem("f21admin.v1");
+      var settings = raw ? (JSON.parse(raw) || {}).settings || {} : {};
+      on = settings["Bật trả lời tự động"] !== false;
+      text = String(settings["Nội dung trả lời tự động"] || "").trim();
+    } catch (err) {}
+    return { on: on, text: text || AUTO_REPLY_FALLBACK };
+  }
+
   function chatAudio() {
     return read("chatAudio", true) !== false;
   }
@@ -1185,6 +1198,7 @@
     markChatSeen: markChatSeen,
     unreadChatCount: unreadChatCount,
     sendAgentMessage: sendAgentMessage,
+    autoReply: autoReply,
     chatAudio: chatAudio,
     setChatAudio: setChatAudio,
     uid: uid,

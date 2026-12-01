@@ -699,7 +699,8 @@
     if (!chat) {
       head.innerHTML = "<b>Chọn một hội thoại bên trái</b>";
       box.innerHTML = '<div class="table-empty">Hội thoại của khách sẽ hiện ở đây.</div>';
-      form.hidden = true;
+      form.hidden = false;
+      setComposeEnabled(false);
       return;
     }
 
@@ -717,7 +718,23 @@
         '<span class="inbox__stamp">' + who + " · " + shortTime(m.at) + "</span></div>";
     }).join("");
     box.scrollTop = box.scrollHeight;
-    form.hidden = READ_ONLY;
+    form.hidden = false;
+    setComposeEnabled(!READ_ONLY);
+  }
+
+  /* khung soạn tin luôn hiện; chỉ khoá lại khi chưa chọn hội thoại hoặc ở chế độ chỉ xem */
+  function setComposeEnabled(on) {
+    var input = document.getElementById("inboxInput");
+    var attach = document.getElementById("inboxAttach");
+    var send = document.getElementById("inboxSend");
+    var idle = "Chọn hội thoại bên trái để trả lời…";
+    if (input) {
+      input.disabled = !on;
+      if (on) input.placeholder = "Trả lời khách hoặc gửi ảnh, tài liệu…";
+      else input.placeholder = idle;
+    }
+    if (attach) { attach.disabled = !on; attach.title = on ? "Gửi ảnh hoặc tài liệu (tối đa 900 KB)" : idle; }
+    if (send) send.disabled = !on;
   }
 
   var inboxListEl = document.getElementById("inboxList");
@@ -1360,7 +1377,7 @@
     if (!settingsSection) return [];
     return Array.prototype.slice.call(settingsSection.querySelectorAll(".field")).map(function (f) {
       var labelEl = f.querySelector("label");
-      var input = f.querySelector("input, select");
+      var input = f.querySelector("input, select, textarea");
       if (!input || input.type === "password" || f.closest("[data-no-save]")) return null;
       return labelEl && input ? { key: labelEl.textContent.trim(), input: input } : null;
     }).filter(Boolean);

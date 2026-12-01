@@ -1,0 +1,320 @@
+/* ============================================================
+   Forever 21 — poster / auth screens (yellow identity)
+   Dùng cho login.html và about.html, kèm modal Đăng ký.
+   Nạp sau styles.css + luxury.css.
+   ============================================================ */
+
+:root {
+  --pst-yellow: #ffe500;
+  --pst-yellow-deep: #e7cd00;
+  --pst-yellow-soft: #f2d900;
+  --pst-ink: #050505;
+  --pst-sans: "Helvetica Neue", "Segoe UI", Arial, sans-serif;
+  --pst-display: Impact, "Haettenschweiler", "Arial Black", "Helvetica Neue", sans-serif;
+}
+
+body[data-screen="login"],
+body[data-screen="about"] {
+  background: var(--pst-yellow);
+  color: var(--pst-ink);
+  font-family: var(--pst-sans);
+  margin: 0;
+  position: relative;
+}
+
+/* vệt tròn vàng đậm phủ toàn trang (không cắt theo khung dọc) */
+body[data-screen="login"]::before,
+body[data-screen="about"]::before,
+body[data-screen="login"]::after,
+body[data-screen="about"]::after {
+  content: "";
+  position: fixed;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+}
+body[data-screen="login"]::before,
+body[data-screen="about"]::before {
+  width: 520px;
+  height: 520px;
+  top: -260px;
+  right: -140px;
+  background: var(--pst-yellow-deep);
+}
+body[data-screen="login"]::after,
+body[data-screen="about"]::after {
+  width: 420px;
+  height: 420px;
+  bottom: -230px;
+  left: -170px;
+  background: var(--pst-yellow-soft);
+}
+
+/* ---------- khung dọc kiểu poster ---------- */
+.pst-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 430px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 26px 18px 22px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- đầu trang ---------- */
+.pst-head { text-align: center; }
+.pst-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: var(--pst-ink);
+  color: var(--pst-yellow);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.pst-title {
+  margin: 12px 0 4px;
+  font-family: var(--pst-display);
+  font-weight: 900;
+  font-size: 44px;
+  line-height: .96;
+  letter-spacing: .055em;
+  color: var(--pst-ink);
+  text-transform: uppercase;
+}
+.pst-sub {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: var(--pst-ink);
+}
+
+/* ---------- thẻ trắng ---------- */
+.pst-card {
+  background: #fff;
+  border-radius: 32px;
+  padding: 16px 16px 20px;
+  margin-top: 18px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .14);
+}
+.pst-hero {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  object-fit: cover;
+  aspect-ratio: 616 / 249;
+  background: #eee;
+}
+.pst-h {
+  margin: 20px 0 16px;
+  font-family: var(--pst-sans);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+  color: #0b0b0b;
+  line-height: 1.15;
+}
+
+/* ---------- ô nhập ---------- */
+.pst-field { margin-bottom: 14px; }
+.pst-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #111;
+}
+.pst-wrap { position: relative; }
+.pst-input {
+  width: 100%;
+  height: 54px;
+  padding: 0 16px 0 46px;
+  border: 1.6px solid var(--pst-ink);
+  border-radius: 28px;
+  background: #fff;
+  color: #111;
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+  transition: box-shadow .15s ease, border-color .15s ease;
+}
+.pst-input::placeholder { color: #9b9b9b; }
+.pst-input:focus { box-shadow: 0 0 0 3px rgba(0, 0, 0, .1); }
+.pst-input--pass { padding-right: 48px; }
+.pst-reg .pst-input { padding-left: 18px; }
+.pst-ico {
+  position: absolute;
+  left: 16px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  color: #111;
+  pointer-events: none;
+}
+.pst-eye {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #111;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+/* ---------- nút ---------- */
+.pst-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 58px;
+  border: 0;
+  border-radius: 29px;
+  background: var(--pst-ink);
+  color: #ffd400;
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .15s ease, opacity .15s ease;
+}
+.pst-btn svg { width: 19px; height: 19px; }
+.pst-btn:active { transform: scale(.99); }
+.pst-btn:disabled { opacity: .65; }
+.pst-btn--ghost {
+  background: #fff;
+  color: var(--pst-ink);
+  border: 1.6px solid var(--pst-ink);
+}
+
+.pst-forgot { margin: 0 2px 18px; text-align: right; }
+.pst-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #111;
+  font-family: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pst-link--b { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.pst-alt {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: #111;
+}
+
+/* ---------- thông báo lỗi do data.js chèn ---------- */
+.pst-card [role="alert"],
+.pst-reg [role="alert"] {
+  margin: -2px 2px 12px;
+  font-size: 12.5px;
+  color: #d4183d;
+}
+
+/* ---------- thanh CTA cuối poster ---------- */
+.pst-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 56px;
+  margin-top: 16px;
+  border-radius: 28px;
+  background: var(--pst-ink);
+  color: #fff;
+  font-size: 15px;
+  text-decoration: none;
+}
+.pst-bar svg { width: 20px; height: 20px; color: #ffd400; flex-shrink: 0; }
+.pst-bar b { font-weight: 700; }
+
+/* ---------- modal Đăng ký (mở từ nút Register) ---------- */
+/* lớp phủ + thứ tự chồng: khai báo tường minh vì lớp z-[60]/bg-black\/55 của Tailwind không có trong styles.css */
+#register-modal { z-index: 60; }
+#register-modal > [data-reg-close] { background: rgba(0, 0, 0, .55); }
+
+.pst-reg {
+  position: relative;
+  width: 100%;
+  max-width: 400px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 14px 14px 18px;
+  border-radius: 30px;
+  background: #fff;
+  box-shadow: 0 26px 70px rgba(0, 0, 0, .38);
+}
+.pst-reg .pst-h { margin: 16px 0 14px; font-size: 23px; }
+.pst-reg .pst-label { margin-bottom: 7px; font-size: 13.5px; }
+.pst-reg .pst-input { height: 50px; border-radius: 25px; }
+.pst-reg .pst-input--code { letter-spacing: .04em; }
+.pst-reg .pst-field { margin-bottom: 16px; }
+.pst-reg .pst-opt { color: #9a9a9a; font-weight: 400; }
+.pst-row { display: flex; gap: 10px; margin-top: 16px; }
+.pst-row .pst-btn { height: 50px; border-radius: 25px; font-size: 14.5px; }
+
+/* ---------- trang giới thiệu ---------- */
+.pst-card--about { padding: 22px 20px 24px; }
+.pst-dash {
+  display: block;
+  width: 64px;
+  height: 9px;
+  margin-bottom: 18px;
+  border-radius: 5px;
+  background: var(--pst-ink);
+}
+.pst-text {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  line-height: 1.78;
+  color: #141414;
+}
+.pst-text:last-child { margin-bottom: 0; }
+.pst-text b { font-weight: 700; }
+
+.pst-feats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 20px;
+}
+.pst-feat {
+  padding: 12px 8px 14px;
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .1);
+}
+.pst-feat-ico {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 9px;
+  border-radius: 12px;
+  background: var(--pst-yellow);
+}
+.pst-feat-ico svg { width: 18px; height: 18px; color: var(--pst-ink); }
+.pst-feat span {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #111;
+}

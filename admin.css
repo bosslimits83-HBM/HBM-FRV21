@@ -553,6 +553,13 @@ td strong { color: var(--ink); font-weight: 600; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
 .field { display: grid; gap: 7px; }
 .field label { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
+.field textarea {
+  width: 100%; min-height: 96px; padding: 12px 14px; border: 1px solid var(--line);
+  border-radius: 12px; background: #fff; font: inherit; font-size: 14px; color: var(--ink);
+  resize: vertical; line-height: 1.55;
+}
+.field textarea:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201, 169, 97, .18); outline: none; }
+.field--wide { grid-column: 1 / -1; margin-top: 16px; }
 .field input, .field select {
   font: inherit;
   font-size: 13px;
@@ -930,6 +937,9 @@ body.is-readonly #tab-withdraw .h-group__spacer ~ .toolbar .btn:last-child { dis
 
 /* ---------- gửi ảnh / tài liệu trong hộp thư ---------- */
 .inbox__compose { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.inbox__row { display: flex; align-items: center; gap: 8px; }
+.inbox__row > input[type="text"] { flex: 1; min-width: 0; }
+.inbox__row .inbox__clip { flex-shrink: 0; }
 .inbox__pending { display: flex; }
 .inbox__pending[hidden] { display: none; }
 .inbox__chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 5px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--ivory); font-size: 12px; }

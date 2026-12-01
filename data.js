@@ -119,21 +119,22 @@
     modal.id = "register-modal";
     modal.className = "hidden fixed inset-0 z-[60] flex items-center justify-center p-4";
     modal.innerHTML =
-      '<div class="absolute inset-0 bg-black/40" data-reg-close></div>' +
-      '<form class="relative w-full max-w-sm bg-white rounded-2xl p-6 shadow-2xl border border-[#eadfc8]">' +
-        '<h2 class="text-lg mb-4">Create account</h2>' +
-        '<label class="block mb-3"><span class="block text-xs text-gray-600 mb-1.5">Full Name</span>' +
-          '<input name="name" type="text" placeholder="Full Name" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"></label>' +
-        '<label class="block mb-3"><span class="block text-xs text-gray-600 mb-1.5">Phone Number</span>' +
-          '<input name="phone" type="tel" inputmode="tel" placeholder="Phone Number" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"></label>' +
-        '<label class="block"><span class="block text-xs text-gray-600 mb-1.5">Password</span>' +
-          '<input name="password" type="password" placeholder="At least 6 characters" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm"></label>' +
-        '<label class="block mt-3"><span class="block text-xs text-gray-600 mb-1.5">Referral code <span class="text-gray-400">(optional)</span></span>' +
-          '<input name="ref" type="text" inputmode="numeric" placeholder="Code from your branch" class="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm uppercase tracking-wider"></label>' +
+      '<div class="absolute inset-0 bg-black/55" data-reg-close></div>' +
+      '<form class="pst-reg" aria-label="Create account">' +
+        '<img class="pst-hero" src="assets/img/f21/poster-hero.jpg" alt="Forever 21 streetwear collection" width="1280" height="519">' +
+        '<h2 class="pst-h">Create account</h2>' +
+        '<label class="pst-field"><span class="pst-label">Full Name</span>' +
+          '<input name="name" type="text" placeholder="Full Name" class="pst-input" autocomplete="name"></label>' +
+        '<label class="pst-field"><span class="pst-label">Phone Number</span>' +
+          '<input name="phone" type="tel" inputmode="tel" placeholder="Phone Number" class="pst-input" autocomplete="tel"></label>' +
+        '<label class="pst-field"><span class="pst-label">Password</span>' +
+          '<input name="password" type="password" placeholder="At least 6 characters" class="pst-input" autocomplete="new-password"></label>' +
+        '<label class="pst-field"><span class="pst-label">Referral code <span class="pst-opt">(optional)</span></span>' +
+          '<input name="ref" type="text" inputmode="numeric" placeholder="Code from your branch" class="pst-input pst-input--code"></label>' +
         '<p class="hidden mt-3 text-xs text-red-600" role="alert"></p>' +
-        '<div class="flex gap-3 mt-5">' +
-          '<button type="button" data-reg-close class="flex-1 py-2.5 rounded-xl border border-gray-300 text-gray-700 text-sm">Cancel</button>' +
-          '<button type="submit" class="flex-1 py-2.5 rounded-xl bg-blue-600 text-white text-sm">Create account</button>' +
+        '<div class="pst-row">' +
+          '<button type="button" data-reg-close class="pst-btn pst-btn--ghost">Cancel</button>' +
+          '<button type="submit" class="pst-btn">Create account</button>' +
         "</div>" +
       "</form>";
     document.body.appendChild(modal);
@@ -738,9 +739,11 @@
     audio.preload = "auto";
     var soundOn = F.chatAudio();
 
+    /* câu chào và câu trả lời tự động do admin đặt trong Cài đặt hệ thống */
+    var autoReply = F.autoReply ? F.autoReply() : { on: true, text: "" };
     var messages = F.chat();
     if (!messages.length) {
-      messages = [{ from: "bot", text: "Hello! 👋 Welcome to Forever 21 Support. How can we help you today?", at: Date.now() }];
+      messages = [{ from: "bot", text: autoReply.text || "Hello! 👋 Welcome to Forever 21 Support. How can we help you today?", at: Date.now() }];
       F.saveChat(messages);
     }
 
@@ -857,7 +860,9 @@
       clearTimeout(replyTimer);
       replyTimer = setTimeout(function () {
         typingOff();
-        add({ from: "bot", text: answerFor(text), at: Date.now() });
+        /* chưa có CSKH trả lời thì dùng nội dung "Trả lời tự động" của admin */
+        var pending = autoReply.on && autoReply.text && !messages.some(function (m) { return m.from === "admin"; });
+        add({ from: "bot", text: pending ? autoReply.text : answerFor(text), at: Date.now() });
         playSound();
       }, 900 + Math.random() * 700);
     }
