@@ -18,8 +18,8 @@ good() { printf '  ok    %s\n' "$*"; }
 
 [[ -f "$SITE/index.html" ]] || { echo "Thiếu $SITE/index.html — chạy deploy/publish.sh trước." >&2; exit 1; }
 
-ver_of() { # ver_of <html> <file>
-  grep -oE "$2\?v=[0-9]+" <<<"$1" | head -1 | sed 's/.*?v=//'
+ver_of() { # ver_of <html> <file> — ?v= là hash nội dung do publish.sh gắn
+  grep -oE "$2\?v=[0-9a-z]+" <<<"$1" | head -1 | sed 's/.*?v=//'
 }
 
 LOCAL="$(cat "$SITE/index.html")"

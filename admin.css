@@ -155,6 +155,9 @@ body {
   letter-spacing: .04em;
   flex: 0 0 auto;
 }
+.sidebar__exit { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--hairline); background: #fff; color: var(--ink-soft); cursor: pointer; transition: color .15s, border-color .15s, background .15s; }
+.sidebar__exit:hover { color: #b4322c; border-color: #e7c9c6; background: #fdf3f2; }
+.sidebar__exit svg { width: 16px; height: 16px; }
 .sidebar__who { line-height: 1.25; }
 .sidebar__who b { display: block; font-size: 12.5px; font-weight: 600; }
 .sidebar__who span { font-size: 10.5px; color: var(--muted); letter-spacing: .06em; text-transform: uppercase; }

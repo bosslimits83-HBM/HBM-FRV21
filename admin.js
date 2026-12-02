@@ -2148,6 +2148,13 @@
     renderDashboard();
   });
 
+  /* nút đăng xuất ở chân thanh bên: xoá phiên rồi về form đăng nhập quản trị */
+  var exitBtn = document.getElementById("adminLogout");
+  if (exitBtn) exitBtn.addEventListener("click", function () {
+    if (F.logout) F.logout();
+    location.replace("admin.html");
+  });
+
   var initial = (location.hash || "").replace("#", "");
   setTab(TITLES[initial] ? initial : "dashboard");
 })();
