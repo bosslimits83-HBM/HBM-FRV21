@@ -21,6 +21,14 @@ Sau khi script in "San sang", deploy đè lên Freebuff Sites bằng tool `sites
 
 Site đang `published: true`; deploy bản mới không tự bỏ publish. Deploy xong thì kiểm tra `sites_inspect` (production) thấy `published: true` và mở trang live xem có lỗi console/404 không.
 
+## Kiểm tra bản live — một bước
+
+```bash
+bash deploy/check_live.sh
+```
+
+So cả production lẫn preview với bundle trong `deploy/site`: version `i18n/data/store/app/styles/luxury`, sprite 34 ô `.partner-sprite` + không còn `<img>` SVG lẻ, video hero tải được, URL rác trả 404, và môi trường còn published. Khớp hết → exit 0; lệch mục nào → in `FAIL` đúng mục đó và exit 1. Script suy ra published từ HTTP (root 404 = đã unpublish); cờ chính thức vẫn xem bằng tool `sites_inspect`.
+
 ## Quy ước
 
 - `deploy/site` là thư mục duy nhất được upload; luôn dựng bằng `deploy/publish.sh`, không sửa tay, không commit (đã ignore). File không được tham chiếu sẽ không lên sóng (nên xoá asset chết cũng không ảnh hưởng bản live).

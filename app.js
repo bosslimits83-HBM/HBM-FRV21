@@ -196,7 +196,10 @@
       try { localStorage.setItem("f21.v1.lang", pick === "vi" ? "vi" : "en"); } catch (err) {}
       closeLang();
       toast(pick === "vi" ? "Ngôn ngữ: Tiếng Việt" : "Language: English");
-      setTimeout(function () { location.reload(); }, 350);
+      /* trang chủ mở mặc định tiếng Anh: bấm VI chỉ đổi cho lượt xem này (?lang=vi),
+         tải lại trang chủ là về tiếng Anh; các trang khác vẫn nhớ lựa chọn */
+      var next = SCREEN === "home" && pick === "vi" ? "index.html?lang=vi" : location.href;
+      setTimeout(function () { location.replace(next); }, 350);
       return;
     }
     if (/^(EN|VI)$/.test(norm(el.textContent))) { openLang(el.parentElement); return; }

@@ -239,10 +239,30 @@
     "Search bank": "Tìm ngân hàng"
   };
 
-  function lang() {
+  function onHome() {
+    try {
+      return (document.body && document.body.getAttribute("data-screen") === "home") ||
+        location.pathname === "/" || /\/index\.html?$/.test(location.pathname);
+    } catch (err) { return false; }
+  }
+
+  /* bấm nút VI ngay trên trang chủ: app.js mở lại index.html?lang=vi cho đúng lượt xem này */
+  function queryLang() {
+    var m = /[?&]lang=(vi|en)(?:&|$)/.exec(location.search || "");
+    return m ? m[1] : "";
+  }
+
+  /* Trang chủ luôn mặc định tiếng Anh, không theo lựa chọn VI đã lưu: trang tiếng Anh mà một số
+     trình duyệt tự bật dịch sẽ bị dội lại lần nữa khi site tự chuyển sang VI (xung đột).
+     Các trang khác vẫn theo lựa chọn đã lưu. */
+  var VIEW_LANG = queryLang() === "vi" ? "vi" : onHome() ? "en" : storedLang();
+
+  function storedLang() {
     try { return localStorage.getItem(KEY) === "vi" ? "vi" : "en"; }
     catch (err) { return "en"; }
   }
+
+  function lang() { return VIEW_LANG; }
 
   /* Chrome Translate gắn class translated-ltr / translated-rtl vào <html> và viết lại chính
      các text node của trang (bọc trong <font>). Nếu lớp tiếng Việt cũng viết lại đúng chỗ đó
@@ -255,7 +275,16 @@
 
   /* Khai báo đúng ngôn ngữ đang hiển thị: trang tiếng Việt mà ghi lang="en" thì Chrome coi là
      tiếng Anh và tự dịch chồng lên bản tiếng Việt của site. */
-  document.documentElement.lang = lang();
+  document.documentElement.lang = VIEW_LANG;
+
+  /* bỏ ?lang=... khỏi URL sau khi đã đọc: tải lại trang chủ là về tiếng Anh */
+  if (queryLang()) {
+    try {
+      var clean = new URL(location.href);
+      clean.searchParams.delete("lang");
+      history.replaceState(null, "", clean.pathname + (clean.search || "") + (clean.hash || ""));
+    } catch (err) {}
+  }
 
   /* nhãn EN/VI ở góc trang hồ sơ */
   function paintTrigger() {
