@@ -10,7 +10,8 @@
      Khách thường không vào được trang này. */
   var F = window.F21 || null;
   var me = F && F.currentUser ? F.currentUser() : null;
-  if (F && !me) { location.replace("login.html?next=admin.html"); return; }
+  /* chưa đăng nhập: form đăng nhập quản trị bằng tài khoản admin cấu hình trong owner.config.js */
+  if (F && !me) { showAdminLogin(""); return; }
 
   /* Admin tổng chỉ thuộc về TÀI KHOẢN ĐỊNH TRƯỚC khai báo ở store.js (OWNER_ACCOUNT).
      Trên máy/trình duyệt mới, người mở admin.html đầu tiên KHÔNG còn tự động thành admin tổng:
@@ -65,6 +66,52 @@
       });
   }
 
+  /* form đăng nhập quản trị: tài khoản + mật khẩu khai báo trong owner.config.js (máy nào cũng vào được);
+     trang chỉ đối chiếu với khoá băm PBKDF2, không giữ mật khẩu gốc */
+  function showAdminLogin(message) {
+    var config = F.adminConfig ? F.adminConfig() : { configured: false, user: "" };
+    var shell = document.querySelector(".shell");
+    if (shell) shell.style.display = "none";
+    var gate = document.createElement("div");
+    gate.className = "gate";
+    gate.innerHTML =
+      '<form class="gate__card" id="adminLoginForm">' +
+        '<div class="gate__eyebrow">Forever 21 · Bảng quản trị</div>' +
+        '<h1 class="gate__title">Đăng nhập quản trị</h1>' +
+        (config.configured
+          ? '<p class="gate__text">Dùng tài khoản admin khai báo trong <code>owner.config.js</code> — không dùng chung với tài khoản khách.</p>'
+          : '<p class="gate__text"><b>Chưa cấu hình</b> — thêm <code>admin: { user, salt, key }</code> vào ' +
+            '<code>owner.config.js</code> của bản triển khai, rồi tải lại trang này.</p>') +
+        '<div class="gate__form">' +
+          '<label class="gate__label" for="adminUser">Tài khoản</label>' +
+          '<input class="gate__input" id="adminUser" autocomplete="username" placeholder="Tài khoản admin" value="' +
+            escAttr(config.user || "") + '">' +
+          '<label class="gate__label" for="adminPass">Mật khẩu</label>' +
+          '<input class="gate__input" id="adminPass" type="password" autocomplete="current-password" placeholder="Mật khẩu admin">' +
+        '</div>' +
+        '<p class="gate__error" id="adminLoginMsg" role="status">' + escAttr(message || "") + '</p>' +
+        '<div class="gate__actions">' +
+          '<button class="gate__btn" type="submit" id="adminLoginBtn">Đăng nhập</button>' +
+          '<a class="gate__btn gate__btn--ghost" href="index.html">Về trang chủ</a>' +
+        '</div>' +
+        '<p class="gate__hint">Tối đa 2 tài khoản vào được bảng quản trị: tài khoản admin này và ' +
+          'admin phụ do admin tổng chỉ định. Sai 5 lần trong 10 phút sẽ tạm khoá 10 phút.</p>' +
+      '</form>';
+    document.body.appendChild(gate);
+    var form = document.getElementById("adminLoginForm");
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var msg = document.getElementById("adminLoginMsg");
+      var btn = document.getElementById("adminLoginBtn");
+      var result = F.adminLogin
+        ? F.adminLogin(document.getElementById("adminUser").value, document.getElementById("adminPass").value)
+        : { error: "Thiếu hàm adminLogin." };
+      if (result.error) { btn.disabled = false; msg.textContent = result.error; return; }
+      btn.disabled = true;
+      location.replace("admin.html");
+    });
+  }
+
   /* chặn khi máy này chưa có admin tổng và tài khoản đang đăng nhập không phải người định trước */
   function showOwnerGate(reason) {
     var seed = F.ownerSeed ? F.ownerSeed() : { phone: "", configured: false };
@@ -86,6 +133,7 @@
         '<div class="gate__who">Đang đăng nhập: <b>' + who + '</b> — không đúng tài khoản định trước.</div>' +
         '<div class="gate__actions">' +
           '<a class="gate__btn" href="login.html?next=admin.html">Đăng nhập tài khoản định trước</a>' +
+          '<button class="gate__btn gate__btn--ghost" type="button" id="gateAdminLogin">Đăng nhập admin</button>' +
           '<a class="gate__btn gate__btn--ghost" href="my.html">Về trang của tôi</a>' +
         '</div>' +
         '<p class="gate__hint">Máy mới: đăng nhập đúng tài khoản có số điện thoại trên rồi mở lại trang này. ' +
@@ -94,6 +142,9 @@
     var shell = document.querySelector(".shell");
     if (shell) shell.style.display = "none"; /* ẩn bảng quản trị phía sau lớp chặn */
     document.body.appendChild(gate);
+    /* đăng xuất tài khoản khách để tới form đăng nhập admin trong owner.config.js */
+    var swap = document.getElementById("gateAdminLogin");
+    if (swap) swap.addEventListener("click", function () { F.logout(); location.reload(); });
   }
   var MY_CODE = "";
 

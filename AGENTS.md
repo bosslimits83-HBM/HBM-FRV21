@@ -35,6 +35,6 @@ So cả production lẫn preview với bundle trong `deploy/site`: version `i18n
 - `deploy/worker.js` + `deploy/sites.json`: Worker tĩnh tối giản, mọi request do asset layer trả lời; URL không tồn tại trả 404 thật (không fallback `/index.html`).
 - Sửa `store.js`, `data.js`, `styles.css` thì tăng `?v=` ở các trang dùng chúng, nếu không trình duyệt khách vẫn chạy bản cache.
 - Logo đối tác: 17 SVG gốc ở `assets/img/` được gộp thành `assets/img/partners-sprite.svg` bởi `tools/build_partner_sprite.py` (danh sách ở biến `ITEMS`); khung marquee dùng `<span class="partner-sprite pl-<tên>">`, CSS nằm cuối `styles.css`. Thêm/đổi logo: sửa `ITEMS`, chạy `publish.sh`.
-- `owner.config.js` không nằm trong repo (mỗi máy một bản). Bản clone mới: copy `owner.config.example.js` → `owner.config.js` rồi điền số điện thoại admin tổng, nếu không `publish.sh` sẽ báo thiếu file này.
+- `owner.config.js` không nằm trong repo (mỗi máy một bản). Bản clone mới: copy `owner.config.example.js` → `owner.config.js` rồi điền số điện thoại admin tổng, nếu không `publish.sh` sẽ báo thiếu file này. Tệp còn có mục `admin: { user, salt, iter, key }` để đăng nhập quản trị bằng tài khoản riêng trên `admin.html` (chỉ khoá băm PBKDF2, cách tạo ghi trong `owner.config.example.js`).
 - Dữ liệu là localStorage theo từng trình duyệt: deploy lại không mang dữ liệu sang máy khác. Tài khoản tổng đăng ký bằng số điện thoại trong `owner.config.js`.
 - Chỉ commit/push khi được yêu cầu (remote `HBM-FRV21`, nhánh `main`).

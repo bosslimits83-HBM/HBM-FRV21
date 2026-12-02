@@ -637,6 +637,85 @@
     return { id: user.id, user: user, claimed: true };
   }
 
+  /* ---------------- tài khoản admin cấu hình (owner.config.js) ----------------
+     Ngoài số điện thoại admin tổng, tệp cấu hình cục bộ có thể khai báo một tài khoản
+     đăng nhập quản trị riêng, không dùng số điện thoại khách:
+         window.F21_OWNER = { phone: "09…", admin: { user: "admin8386", salt: "…", iter: 8000, key: "…" } };
+     Trang chỉ giữ KHOÁ BĂM PBKDF2-SHA256 của mật khẩu, không giữ mật khẩu gốc.
+     Đăng nhập đúng thì tài khoản quản trị giữ ghế admin tổng (thay ghế tạm của một
+     tài khoản khách, nếu có) — vẫn đúng luật chỉ 2 tài khoản vào được bảng quản trị. */
+  function adminSeed() {
+    var config = window.F21_OWNER && typeof window.F21_OWNER === "object" ? window.F21_OWNER : null;
+    var admin = config && config.admin && typeof config.admin === "object" ? config.admin : null;
+    var user = admin ? String(admin.user || "").trim() : "";
+    var key = admin ? String(admin.key || "").trim() : "";
+    var salt = admin ? String(admin.salt || "").trim() : "";
+    return {
+      user: user, key: key, salt: salt,
+      iter: admin ? Number(admin.iter) || PBKDF2_ITER : PBKDF2_ITER,
+      configured: !!(user && key && salt)
+    };
+  }
+
+  /* cấu hình cho trang đăng nhập quản trị: chỉ đưa tên tài khoản, không đưa khoá băm ra UI */
+  function adminConfig() {
+    var seed = adminSeed();
+    return { configured: seed.configured, user: seed.user };
+  }
+
+  function adminAccount() {
+    return accounts().filter(function (a) { return a.admin === true; })[0] || null;
+  }
+
+  function adminLogin(user, password) {
+    var seed = adminSeed();
+    if (!seed.configured) {
+      return { error: "Chưa cấu hình tài khoản admin: thêm admin { user, salt, key } vào owner.config.js." };
+    }
+    if (String(user || "").trim() !== seed.user) {
+      return { error: "Sai tài khoản hoặc mật khẩu quản trị." };
+    }
+    var locked = loginLock(seed.user);
+    if (locked) {
+      return { error: "Too many failed attempts. Try again in " + locked + " minutes.", locked: true };
+    }
+    if (pbkdf2Hex(String(password == null ? "" : password), seed.salt, seed.iter) !== seed.key) {
+      var left = noteLoginFailure(seed.user);
+      return {
+        error: left > 0
+          ? "Sai tài khoản hoặc mật khẩu quản trị. Còn " + left + " lần thử."
+          : "Sai quá nhiều lần. Thử lại sau 10 phút.",
+        locked: left === 0
+      };
+    }
+    clearLoginFailures(seed.user);
+
+    var list = accounts();
+    var account = adminAccount();
+    if (!account) {
+      account = {
+        id: uid("A"),
+        name: "Admin",
+        phone: seed.user,
+        role: "owner",
+        admin: true,
+        createdAt: new Date().toISOString()
+      };
+      list.push(account);
+    }
+    /* tài khoản khách đang tạm giữ ghế admin tổng thì trả về role khách */
+    list = list.map(function (a) {
+      if (a.id === account.id) return Object.assign({}, a, { role: "owner" });
+      if (a.role === "owner") return Object.assign({}, a, { role: "customer" });
+      return a;
+    });
+    write("accounts", list);
+    write(OWNER_KEY, account.id);
+    write("session", { userId: account.id, at: Date.now() });
+    recordLogin(adminAccount() || account, "admin");
+    return { user: account };
+  }
+
   /* admin phụ: người thứ hai duy nhất được vào bảng quản trị, do admin tổng chỉ định.
      Tổng cộng chỉ có 2 tài khoản vào được: admin tổng + admin phụ. */
   var ADMIN2_KEY = "admin2Id";
@@ -1304,6 +1383,8 @@
     ownerId: ownerId,
     claimOwner: claimOwner,
     ownerSeed: ownerSeed,
+    adminLogin: adminLogin,
+    adminConfig: adminConfig,
     isOwnerAccount: isOwnerAccount,
     nextSaleCode: nextSaleCode,
     createCustomer: createCustomer,
