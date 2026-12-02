@@ -1,0 +1,14 @@
+# Cloudflare Workers deploy config for the Forever 21 replica.
+# Build the upload bundle first:  bash deploy/publish.sh
+# Then deploy:                  npx wrangler deploy
+name = "f21"
+main = "deploy/worker.js"
+compatibility_date = "2026-11-01"
+account_id = "6207a4d5f15bfd9ce709abc48a2e6476"
+
+[assets]
+directory = "./deploy/site"
+binding = "ASSETS"
+# Run the Worker for every request so it can apply the cache-control policy
+# (HTML: no-cache, ?v= stamped assets: 1 year immutable, others: 1 hour).
+run_worker_first = true
