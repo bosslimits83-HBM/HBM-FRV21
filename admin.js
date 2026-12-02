@@ -113,15 +113,15 @@
 
   /* khớp với trang chủ: yêu cầu / hoa hồng / số đơn của từng cấp */
   var TIERS = [
-    { name: "ROYAL VIP", art: "vip-royal.png", req: "$320.000", com: "2,5%", orders: 330 },
-    { name: "SVIP", art: "vip-supreme.png", req: "$260.000", com: "2,0%", orders: 280 },
-    { name: "VIP 7", art: "vip-7.png", req: "$200.000", com: "1,8%", orders: 250 },
-    { name: "VIP 6", art: "vip-6.png", req: "$120.000", com: "1,5%", orders: 220 },
-    { name: "VIP 5", art: "vip-5.png", req: "$80.000", com: "1,2%", orders: 180 },
-    { name: "VIP 4", art: "vip-4.png", req: "$60.000", com: "0,9%", orders: 150 },
-    { name: "VIP 3", art: "vip-3.png", req: "$30.000", com: "0,7%", orders: 120 },
-    { name: "VIP 2", art: "vip-2.png", req: "$10.000", com: "0,6%", orders: 100 },
-    { name: "VIP 1", art: "vip-1.png", req: "$5.000", com: "0,5%", orders: 60 }
+    { name: "ROYAL VIP", art: "vip-royal.jpg", req: "$320.000", com: "2,5%", orders: 330 },
+    { name: "SVIP", art: "vip-supreme.jpg", req: "$260.000", com: "2,0%", orders: 280 },
+    { name: "VIP 7", art: "vip-7.jpg", req: "$200.000", com: "1,8%", orders: 250 },
+    { name: "VIP 6", art: "vip-6.jpg", req: "$120.000", com: "1,5%", orders: 220 },
+    { name: "VIP 5", art: "vip-5.jpg", req: "$80.000", com: "1,2%", orders: 180 },
+    { name: "VIP 4", art: "vip-4.jpg", req: "$60.000", com: "0,9%", orders: 150 },
+    { name: "VIP 3", art: "vip-3.jpg", req: "$30.000", com: "0,7%", orders: 120 },
+    { name: "VIP 2", art: "vip-2.jpg", req: "$10.000", com: "0,6%", orders: 100 },
+    { name: "VIP 1", art: "vip-1.jpg", req: "$5.000", com: "0,5%", orders: 60 }
   ];
 
   var pageTitle = document.getElementById("pageTitle");
@@ -1294,9 +1294,9 @@
     var saved = adminState().banners;
     if (Array.isArray(saved) && saved.length) return saved;
     return [
-      { label: "Banner 1", src: "assets/img/f21/banner-1.png", on: true },
-      { label: "Banner 2", src: "assets/img/f21/banner-2.png", on: true },
-      { label: "Banner 3", src: "assets/img/f21/banner-3.png", on: true }
+      { label: "Banner 1", src: "assets/img/f21/banner-1.jpg", on: true },
+      { label: "Banner 2", src: "assets/img/f21/banner-2.jpg", on: true },
+      { label: "Banner 3", src: "assets/img/f21/banner-3.jpg", on: true }
     ];
   }
   function renderBanners() {
@@ -1334,7 +1334,7 @@
         title: "Tải banner mới",
         bodyHtml: '<div class="amodal__grid">' +
           amodalField("Tên banner", "label", "Banner " + (bannerList().length + 1)) +
-          amodalField("Đường dẫn ảnh", "src", "assets/img/f21/banner-1.png") +
+          amodalField("Đường dẫn ảnh", "src", "assets/img/f21/banner-1.jpg") +
           '</div><p class="amodal__hint">Dùng ảnh có sẵn trong assets/img (tỉ lệ 1672 × 941).</p>',
         okLabel: "Thêm banner",
         onSubmit: function (v) {

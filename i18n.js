@@ -244,6 +244,19 @@
     catch (err) { return "en"; }
   }
 
+  /* Chrome Translate gắn class translated-ltr / translated-rtl vào <html> và viết lại chính
+     các text node của trang (bọc trong <font>). Nếu lớp tiếng Việt cũng viết lại đúng chỗ đó
+     thì hai bên ghi qua ghi lại không dừng → trang đơ. Khi Chrome đang dịch thì nhường Chrome;
+     khi người dùng tắt dịch, lớp này vẽ lại tiếng Việt. */
+  function chromeTranslating() {
+    var cls = document.documentElement.classList;
+    return cls.contains("translated-ltr") || cls.contains("translated-rtl");
+  }
+
+  /* Khai báo đúng ngôn ngữ đang hiển thị: trang tiếng Việt mà ghi lang="en" thì Chrome coi là
+     tiếng Anh và tự dịch chồng lên bản tiếng Việt của site. */
+  document.documentElement.lang = lang();
+
   /* nhãn EN/VI ở góc trang hồ sơ */
   function paintTrigger() {
     var isVi = lang() === "vi";
@@ -311,6 +324,8 @@
     var queued = [];
     var timer = null;
     var obs = new MutationObserver(function (muts) {
+      /* Chrome đang dịch trang: bỏ qua, không dịch chồng lên (nếu không sẽ thành vòng lặp) */
+      if (chromeTranslating()) { queued = []; return; }
       muts.forEach(function (m) {
         Array.prototype.forEach.call(m.addedNodes, function (n) {
           if (n.nodeType === 1) queued.push(n);
@@ -326,6 +341,13 @@
       }, 120);
     });
     obs.observe(document.body, { childList: true, subtree: true });
+
+    /* Chrome bật/tắt dịch đổi class trên <html>: tắt dịch xong thì trả trang về tiếng Việt */
+    new MutationObserver(function () {
+      if (chromeTranslating()) return;
+      translateTree(document.body);
+      paintTrigger();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);

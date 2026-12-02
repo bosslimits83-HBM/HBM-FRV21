@@ -794,18 +794,37 @@
       if (scroller) scroller.scrollTop = scroller.scrollHeight;
     }
 
+    var rendered = 0; /* số tin đang có trong khung */
+
     function render() {
       listWrap.innerHTML = messages.map(bubble).join("");
+      rendered = messages.length;
       scrollDown();
     }
 
-    function persist() { F.saveChat(messages); }
+    /* store là chuẩn: chỉ vẽ thêm tin chưa có, không vẽ lại cả khung */
+    function sync() {
+      var fresh = F.chat();
+      if (fresh.length < rendered) { /* chat bị đặt lại ở nơi khác */
+        messages = fresh;
+        render();
+        return [];
+      }
+      var added = fresh.slice(rendered);
+      if (!added.length) return [];
+      messages = fresh;
+      listWrap.insertAdjacentHTML("beforeend", added.map(bubble).join(""));
+      rendered = fresh.length;
+      scrollDown();
+      return added;
+    }
 
     function add(msg) {
-      messages.push(msg);
-      persist();
-      listWrap.insertAdjacentHTML("beforeend", bubble(msg));
-      scrollDown();
+      /* đọc lại store trước khi ghi: tin CSKH vừa gửi trong lúc khung đang mở không bị ghi đè */
+      var list = F.chat();
+      list.push(msg);
+      F.saveChat(list);
+      sync();
     }
 
     function playSound() {
@@ -836,7 +855,7 @@
       if (/📦|track|order|delivery|ship/.test(t)) {
         return "I can help with that. Your latest order is OD-88214 and it is being prepared. Share the order ID if you need a specific update.";
       }
-      if (/💳|pay|top ?up|deposit|bank|balance/.test(t)) {
+      if (/💳|pay|top ?up|deposit|bank|balance|nạp|nap tien|chuyển khoản/.test(t)) {
         return "Top-up requests are reviewed within 30 minutes. Once approved the amount appears in your balance and in Records.";
       }
       if (/🔄|return|refund|exchange/.test(t)) {
@@ -848,7 +867,7 @@
       if (/vip|tier|member|commission/.test(t)) {
         return "Your VIP tier depends on total top-ups: VIP 1 starts at $5,000 and ROYAL VIP at $320,000. Members see the current tier on the My screen.";
       }
-      if (/withdraw|card|usdt/.test(t)) {
+      if (/withdraw|card|usdt|rút|rut tien/.test(t)) {
         return "Withdrawals go to your saved USDT wallet or bank card. Add one in Withdrawal Methods, then submit the amount and payment password.";
       }
       if (/hi|hello|hey|thanks|thank you/.test(t)) {
@@ -969,11 +988,7 @@
 
     /* CSKH trả lời từ trang quản trị → hiện ra trong vài giây mà không cần F5 */
     setInterval(function () {
-      var fresh = F.chat();
-      if (!fresh.length || fresh.length <= messages.length) return;
-      var added = fresh.slice(messages.length);
-      messages = fresh;
-      render();
+      var added = sync();
       if (added.some(function (m) { return m.from === "admin"; })) playSound();
     }, 3000);
 
@@ -998,12 +1013,16 @@
       sendBtn.disabled = false;
     }
 
-    /* nạp tiền xong ở trang Top Up → gửi sẵn tin xác nhận */
+    /* nạp tiền xong ở trang Top Up → gửi sẵn tin xác nhận, theo ngôn ngữ đang chọn */
     var topupId = qs.get("topup");
     if (topupId) {
-      send("Hi support, I just submitted a top-up request " + topupId +
-        (qs.get("amount") ? " for $" + (Number(qs.get("amount")) || 0).toLocaleString("en-US") : "") +
-        (qs.get("bank") ? " via " + qs.get("bank") : "") + ". Please confirm it for me.");
+      var paid = qs.get("amount") ? "$" + (Number(qs.get("amount")) || 0).toLocaleString("en-US") : "";
+      var bank = qs.get("bank") || "";
+      send(vi
+        ? "Xin chào, tôi vừa gửi yêu cầu nạp tiền " + topupId +
+          (paid ? " số tiền " + paid : "") + (bank ? " qua " + bank : "") + ". Vui lòng xác nhận giúp tôi."
+        : "Hi support, I just submitted a top-up request " + topupId +
+          (paid ? " for " + paid : "") + (bank ? " via " + bank : "") + ". Please confirm it for me.");
     }
 
     /* đã dùng query xong → bỏ khỏi URL để F5 không điền lại / gửi trùng */

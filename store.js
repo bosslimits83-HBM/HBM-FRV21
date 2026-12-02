@@ -481,6 +481,8 @@
 
   function nextSaleCode() {
     var n = Number(read(SALE_SEQ_KEY, REF_START)) || REF_START;
+    /* dữ liệu cũ có thể đã lưu 1, 2… (mã ra "1", "2"); mã cấp mới luôn bắt đầu từ REF_START */
+    if (!isFinite(n) || n < REF_START) n = REF_START;
     var list = saleList();
     while (list.some(function (s) { return normalizeCode(s.code) === String(n); })) n++;
     write(SALE_SEQ_KEY, n + 1);

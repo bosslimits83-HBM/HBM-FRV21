@@ -23,3 +23,23 @@
 .bank-row[aria-selected="true"] .bank-check{opacity:1}
 .bank-empty{padding:1rem;font-size:.875rem;color:#9ca3af;text-align:center}
 #bank-select:focus-visible{outline:2px solid #3b82f6;outline-offset:2px}
+
+/* partner logo sprite */
+.partner-logo.partner-sprite{display:block;width:44px;height:44px;background-image:url("assets/img/partners-sprite.svg");background-repeat:no-repeat;background-size:748px 44px;background-position:0 0}
+.partner-sprite.pl-starbucks{background-position:-0px 0}
+.partner-sprite.pl-target{background-position:-44px 0}
+.partner-sprite.pl-apple{background-position:-88px 0}
+.partner-sprite.pl-nike{background-position:-132px 0}
+.partner-sprite.pl-uniqlo{background-position:-176px 0}
+.partner-sprite.pl-ebay{background-position:-220px 0}
+.partner-sprite.pl-etsy{background-position:-264px 0}
+.partner-sprite.pl-shopify{background-position:-308px 0}
+.partner-sprite.pl-alibaba{background-position:-352px 0}
+.partner-sprite.pl-aliexpress{background-position:-396px 0}
+.partner-sprite.pl-ikea{background-position:-440px 0}
+.partner-sprite.pl-samsung{background-position:-484px 0}
+.partner-sprite.pl-lg{background-position:-528px 0}
+.partner-sprite.pl-dell{background-position:-572px 0}
+.partner-sprite.pl-hp{background-position:-616px 0}
+.partner-sprite.pl-lenovo{background-position:-660px 0}
+.partner-sprite.pl-google{background-position:-704px 0}

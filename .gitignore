@@ -16,3 +16,6 @@ __pycache__/
 
 # cấu hình admin tổng của từng máy (không đẩy lên repo)
 owner.config.js
+
+# gói upload Freebuff Sites: dựng lại bằng deploy/publish.sh, không commit
+deploy/site/
